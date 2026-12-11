@@ -588,6 +588,7 @@
 
           <div class="card hidden" id="card-admin">
             <h3>Administração da mensalidade <span class="badge soft">Alan</span></h3>
+            <p class="mini" id="admin-mensalidade-status" style="margin-bottom:12px"></p>
             <form id="form-mensalidade">
               <div class="row2">
                 <div class="field">
@@ -599,16 +600,25 @@
                   <input class="input" id="m-dia" type="number" min="1" max="28" step="1" inputmode="numeric" placeholder="Ex.: 10" />
                 </div>
               </div>
-              <button class="btn soft block" type="submit">Salvar valor e vencimento</button>
+              <div class="field">
+                <label for="m-proximo">Primeiro / próximo vencimento</label>
+                <input class="input" id="m-proximo" type="date" />
+                <p class="hint">Escolha a data combinada com o dono. Se deixar em branco, o app calcula a próxima data a partir do dia de vencimento.</p>
+              </div>
+              <button class="btn soft block" type="submit">Definir mensalidade (valor e datas)</button>
+              <p class="hint">Enquanto a mensalidade estiver em aberto, o dono não vê valor, vencimento nem aviso de mensalidade vencida — só “a definir” na aba Acesso. Ela só passa a valer quando você salvar aqui.</p>
             </form>
+            <div class="actions-row">
+              <button class="btn warnbtn" type="button" id="btn-deixar-aberto">Deixar mensalidade em aberto (a definir)</button>
+            </div>
             <hr class="divider" />
             <form id="form-pagamento">
               <div class="field">
                 <label for="pg-data">Data do pagamento recebido</label>
                 <input class="input" id="pg-data" type="date" />
               </div>
-              <button class="btn block" type="submit">Registrar pagamento da mensalidade</button>
-              <p class="hint">Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento.</p>
+              <button class="btn block" type="submit" id="btn-pagamento">Registrar pagamento da mensalidade</button>
+              <p class="hint" id="pg-hint">Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento.</p>
             </form>
             <hr class="divider" />
             <div id="admin-bloqueio"></div>
@@ -803,8 +813,8 @@
         var c = S.config || {};
         var m = c.mensalidade || {};
         $("bl-motivo").textContent = c.motivoBloqueio || "Mensalidade em aberto";
-        $("bl-valor").textContent = m.valor ? fmtBRL(m.valor) : "—";
-        $("bl-venc").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
+        $("bl-valor").textContent = mensalidadeDefinida() ? fmtBRL(m.valor) : "A definir";
+        $("bl-venc").textContent = (mensalidadeDefinida() && c.proximoVencimento) ? fmtData(c.proximoVencimento) : "A definir";
       }
 
       /* ================= Login ================= */
@@ -931,7 +941,7 @@
           if (snap.exists) { S.config = snap.data(); }
           else {
             S.config = { bloqueado:false, motivoBloqueio:"", ultimoPagamento:"", proximoVencimento:"",
-              mensalidade:{ valor:0, diaVencimento:10 } };
+              mensalidadeDefinida:false, mensalidade:{ valor:0, diaVencimento:0 } };
             cfgRef.set(S.config, { merge:true }).catch(function(){});
           }
           if (papelUsuario() === "admin") S.admin = true;
@@ -1037,12 +1047,17 @@
       }
       function contasPendentes(tipo){ return S.contas.filter(function(c){ return c.tipo === tipo && c.status !== "pago"; }); }
       function soma(arr){ return arr.reduce(function(s,c){ return s + (Number(c.valor) || 0); }, 0); }
+      function mensalidadeDefinida(){
+        var c = S.config;
+        if (!c || c.mensalidadeDefinida !== true) return false;
+        return Number((c.mensalidade || {}).valor) > 0;
+      }
       function mensalidadeVencida(){
-        var c = S.config; if (!c || !c.proximoVencimento) return false;
+        var c = S.config; if (!mensalidadeDefinida() || !c.proximoVencimento) return false;
         return c.proximoVencimento < hojeISO();
       }
       function mensalidadeVenceEmBreve(){
-        var c = S.config; if (!c || !c.proximoVencimento || c.bloqueado) return false;
+        var c = S.config; if (!mensalidadeDefinida() || !c.proximoVencimento || c.bloqueado) return false;
         return c.proximoVencimento >= hojeISO() && c.proximoVencimento <= somarDias(hojeISO(), 5);
       }
 
@@ -1116,7 +1131,7 @@
         var venc = S.contas.filter(function(c){ return c.status !== "pago" && c.vencimento <= limite; })
           .sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; }).slice(0, 8);
         var html = "";
-        if (S.config && S.config.proximoVencimento && S.config.proximoVencimento <= limite && !S.config.bloqueado) {
+        if (mensalidadeDefinida() && S.config.proximoVencimento && S.config.proximoVencimento <= limite && !S.config.bloqueado) {
           var atrasada = S.config.proximoVencimento < hoje;
           html += '<div class="item"><div class="grow"><div class="t">Mensalidade do sistema</div><div class="s">Vence ' + fmtData(S.config.proximoVencimento) + '</div></div>' +
             '<div class="val">' + fmtBRL((S.config.mensalidade || {}).valor || 0) + '<small>' + (atrasada ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">a vencer</span>') + '</small></div></div>';
@@ -1331,20 +1346,22 @@
         var c = S.config || {};
         var m = c.mensalidade || {};
         var vencida = mensalidadeVencida();
+        var definida = mensalidadeDefinida();
         $("ac-status").innerHTML = c.bloqueado
           ? '<span class="badge bad">Bloqueado</span>'
           : (vencida ? '<span class="badge warn">Liberado · mensalidade vencida</span>' : '<span class="badge ok">Liberado</span>');
-        $("ac-valor").textContent = m.valor ? fmtBRL(m.valor) : "A definir pelo administrador";
-        $("ac-dia").textContent = m.diaVencimento ? ("dia " + m.diaVencimento + " de cada mês") : "—";
-        $("ac-ultimo").textContent = c.ultimoPagamento ? fmtData(c.ultimoPagamento) : "Nenhum registrado";
-        $("ac-proximo").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
+        $("ac-valor").textContent = definida ? fmtBRL(m.valor) : "A definir";
+        $("ac-dia").textContent = (definida && m.diaVencimento) ? ("dia " + m.diaVencimento + " de cada mês") : "A definir";
+        $("ac-ultimo").textContent = (definida && c.ultimoPagamento) ? fmtData(c.ultimoPagamento) : "—";
+        $("ac-proximo").textContent = (definida && c.proximoVencimento) ? fmtData(c.proximoVencimento) : "A definir";
         $("ac-email").textContent = c.ownerEmail || "Ainda não criada";
         $("ac-admin-email").textContent = c.adminEmail || "Ainda não criada";
         $("ac-aviso").innerHTML = (S.configErro && !S.config)
           ? '<div class="form-error" style="margin-top:12px">Não foi possível carregar as informações de acesso agora. Verifique a conexão com a internet e recarregue a página. Para criar o PIN, o app confirma os dados antes de salvar.</div>'
           : c.bloqueado
           ? '<div class="form-error" style="margin-top:12px">Acesso bloqueado: ' + esc(c.motivoBloqueio || "mensalidade em aberto") + '. Nenhum dado foi apagado.</div>'
-          : (vencida ? '<div class="form-error" style="margin-top:12px;background:var(--warn-soft);color:var(--warn)">Mensalidade vencida em ' + fmtData(c.proximoVencimento) + '. O acesso continua liberado até o administrador bloquear manualmente.</div>' : '');
+          : (vencida ? '<div class="form-error" style="margin-top:12px;background:var(--warn-soft);color:var(--warn)">Mensalidade vencida em ' + fmtData(c.proximoVencimento) + '. O acesso continua liberado até o administrador bloquear manualmente.</div>'
+          : (!definida ? '<div class="form-ok" style="margin-top:12px">Valor e datas da mensalidade ainda serão definidos. O acesso está liberado normalmente.</div>' : ''));
         var papel = papelUsuario();
         if (papel === "admin") S.admin = true;
         $("conta-email").textContent = "Conectado como " + (S.user ? S.user.email : "") +
@@ -1361,8 +1378,17 @@
         $("btn-trocar-pin").textContent = temPin ? "Trocar PIN do administrador" : "Criar PIN do administrador";
         $("card-admin").classList.toggle("hidden", !S.admin);
         if (S.admin) {
-          if (document.activeElement !== $("m-valor")) $("m-valor").value = m.valor ? String(m.valor) : "";
-          if (document.activeElement !== $("m-dia")) $("m-dia").value = m.diaVencimento ? String(m.diaVencimento) : "";
+          $("admin-mensalidade-status").innerHTML = definida
+            ? "Mensalidade <strong>definida</strong>: " + esc(fmtBRL(m.valor)) + ", vence dia " + esc(m.diaVencimento || "—") +
+              (c.proximoVencimento ? ", próximo vencimento em " + esc(fmtData(c.proximoVencimento)) : "") + "."
+            : "Mensalidade <strong>em aberto (a definir)</strong>: o dono vê o acesso liberado, sem valor, sem vencimento e sem aviso de vencida. Defina abaixo quando combinarem valor e datas.";
+          if (document.activeElement !== $("m-valor")) $("m-valor").value = definida ? String(m.valor) : "";
+          if (document.activeElement !== $("m-dia")) $("m-dia").value = (definida && m.diaVencimento) ? String(m.diaVencimento) : "";
+          if (document.activeElement !== $("m-proximo")) $("m-proximo").value = (definida && c.proximoVencimento) ? c.proximoVencimento : "";
+          $("btn-pagamento").disabled = !definida;
+          $("pg-hint").textContent = definida
+            ? "Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento."
+            : "Defina valor e datas acima antes de registrar pagamento — por enquanto a mensalidade está em aberto.";
           if (!$("pg-data").value) $("pg-data").value = hojeISO();
           $("admin-bloqueio").innerHTML = c.bloqueado
             ? '<p class="mini" style="margin-bottom:10px">O acesso do dono está <strong>bloqueado</strong>. Motivo: ' + esc(c.motivoBloqueio || "—") + '.</p><button class="btn block" type="button" id="btn-liberar">Liberar acesso do dono</button>'
@@ -1470,12 +1496,45 @@
         ev.preventDefault();
         var valor = numSimples($("m-valor").value);
         var dia = parseInt($("m-dia").value, 10);
+        var proximo = $("m-proximo").value || "";
+        if (!(valor > 0)) { toast("Informe o valor da mensalidade — ou deixe em aberto pelo botão abaixo do formulário."); return; }
         if (isNaN(dia) || dia < 1 || dia > 28) { toast("O dia de vencimento precisa ser de 1 a 28."); return; }
-        var dados = { mensalidade:{ valor:valor, diaVencimento:dia } };
-        if (!S.config.proximoVencimento) dados.proximoVencimento = proximoVencimentoAPartir(hojeISO(), dia);
-        db.collection("config").doc("acesso").set(dados, { merge:true })
-          .then(function(){ toast("Mensalidade salva: " + fmtBRL(valor) + ", vence dia " + dia + "."); })
-          .catch(function(){ toast("Erro ao salvar. Tente de novo."); });
+        if (!proximo) proximo = proximoVencimentoAPartir(hojeISO(), dia);
+        function salvar(){
+          var dados = {
+            mensalidadeDefinida:true,
+            mensalidade:{ valor:valor, diaVencimento:dia },
+            proximoVencimento:proximo
+          };
+          db.collection("config").doc("acesso").set(dados, { merge:true })
+            .then(function(){ toast("Mensalidade definida: " + fmtBRL(valor) + ", vence dia " + dia + ". Próximo vencimento: " + fmtData(proximo) + "."); })
+            .catch(function(){ toast("Erro ao salvar. Tente de novo."); });
+        }
+        if (proximo < hojeISO()) {
+          confirmar("Vencimento no passado?",
+            "A data escolhida (" + fmtData(proximo) + ") já passou, então a mensalidade vai aparecer como vencida para o dono. Salvar assim mesmo?",
+            "Salvar mesmo assim", salvar);
+          return;
+        }
+        salvar();
+      });
+
+      $("btn-deixar-aberto").addEventListener("click", function(){
+        confirmar("Deixar a mensalidade em aberto?",
+          "Valor, dia e datas de vencimento são limpos e o acesso fica liberado. O dono passa a ver só \u201ca definir\u201d, sem cobrança nem aviso de vencida, até você definir valor e datas aqui. Nenhum dado de estoque, vendas ou financeiro é apagado.",
+          "Deixar em aberto", function(){
+            db.collection("config").doc("acesso").set({
+              mensalidadeDefinida:false,
+              mensalidade:{ valor:0, diaVencimento:0 },
+              proximoVencimento:"",
+              ultimoPagamento:"",
+              bloqueado:false,
+              motivoBloqueio:""
+            }, { merge:true }).then(function(){
+              $("m-valor").value = ""; $("m-dia").value = ""; $("m-proximo").value = "";
+              toast("Mensalidade em aberto. Defina valor e datas quando combinarem.");
+            }).catch(function(){ toast("Erro ao deixar em aberto. Tente de novo."); });
+          });
       });
 
       function proximoVencimentoAPartir(baseISO, dia){
@@ -1487,6 +1546,7 @@
 
       $("form-pagamento").addEventListener("submit", function(ev){
         ev.preventDefault();
+        if (!mensalidadeDefinida()) { toast("A mensalidade ainda está em aberto. Defina valor e datas antes de registrar pagamento."); return; }
         var data = $("pg-data").value || hojeISO();
         var dia = (S.config.mensalidade || {}).diaVencimento || 10;
         var prox = proximoVencimentoAPartir(data, dia);
