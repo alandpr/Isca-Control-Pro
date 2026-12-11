@@ -1,0 +1,1634 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0b5b45" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pirarara Fishing" />
+    <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Pirarara%20Fishing%22%2C%22short_name%22%3A%22Pirarara%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230b5b45%22%2C%22theme_color%22%3A%22%230b5b45%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22icon.webp%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fwebp%22%7D%5D%7D" />
+    <link rel="icon" href="data:," />
+    <title>Pirarara Fishing</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <style>
+      :root{
+        --bg:#edf2ee; --bg2:#e2eae3; --card:#ffffff; --card2:#f4f7f4;
+        --ink:#122019; --ink2:#4c5d53; --ink3:#7d8f83;
+        --line:#d5ded6; --brand:#0b5b45; --brand2:#084734; --brand-soft:#dcebe2;
+        --accent:#cf4a1c; --accent-soft:#fbe7dd;
+        --ok:#177245; --ok-soft:#dcf0e2; --warn:#9a6a00; --warn-soft:#f7ecd0;
+        --bad:#b3261e; --bad-soft:#fbe3e1;
+        --radius:16px; --nav-h:64px;
+        --shadow:0 1px 2px rgba(10,40,28,.06),0 8px 24px -12px rgba(10,40,28,.18);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0c130f; --bg2:#0c130f; --card:#151f19; --card2:#1a261f;
+          --ink:#e7f0e9; --ink2:#a9bcb0; --ink3:#7e9384;
+          --line:#26362c; --brand:#2f9e77; --brand2:#2f9e77; --brand-soft:#173528;
+          --accent:#e8703f; --accent-soft:#3a2317;
+          --ok:#4cc07e; --ok-soft:#17351f; --warn:#e0b64f; --warn-soft:#38300f;
+          --bad:#ef7d72; --bad-soft:#3a1a16;
+          --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+        }
+      }
+      *{ box-sizing:border-box; }
+      html{ -webkit-text-size-adjust:100%; }
+      body{
+        margin:0; background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
+        color:var(--ink); font-family:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+        font-size:16px; line-height:1.45; min-height:100vh;
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+      }
+      button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){ min-height:2.75rem; }
+      h1,h2,h3{ font-family:"Barlow Condensed","Barlow",sans-serif; letter-spacing:.01em; margin:0; }
+      .hidden{ display:none !important; }
+
+      /* ---------- telas de entrada ---------- */
+      .gate{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px 16px 32px; }
+      .gate-card{ width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:22px; box-shadow:var(--shadow); padding:28px 22px 24px; }
+      .gate-brand{ display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+      .gate-mark{ width:48px; height:48px; border-radius:14px; background:var(--brand); display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+      .gate-mark svg{ width:30px; height:30px; }
+      .gate-brand h1{ font-size:30px; font-weight:700; line-height:1; color:var(--ink); }
+      .gate-brand small{ display:block; font-family:"Barlow",sans-serif; font-size:13px; color:var(--ink2); margin-top:3px; letter-spacing:0; }
+      .gate-sub{ color:var(--ink2); font-size:15px; margin:10px 0 18px; }
+      .seg{ display:flex; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:4px; gap:4px; margin-bottom:18px; }
+      .seg button{ flex:1; border:0; background:transparent; border-radius:9px; font:inherit; font-weight:600; color:var(--ink2); cursor:pointer; padding:6px 4px; }
+      .seg button.on{ background:var(--brand); color:#fff; }
+      @media (prefers-color-scheme: dark){ .seg button.on{ color:#08130d; } }
+
+      /* ---------- formulários ---------- */
+      .field{ margin-bottom:14px; }
+      .field label{ display:block; font-size:13.5px; font-weight:600; color:var(--ink2); margin-bottom:6px; }
+      .input, select.input, textarea.input{
+        width:100%; font:inherit; color:var(--ink); background:var(--card);
+        border:1.5px solid var(--line); border-radius:12px; padding:10px 12px; appearance:none;
+      }
+      textarea.input{ min-height:64px; resize:vertical; }
+      .input:focus{ outline:2px solid var(--brand); outline-offset:1px; border-color:var(--brand); }
+      select.input{ background-image:linear-gradient(45deg,transparent 50%,var(--ink3) 50%),linear-gradient(135deg,var(--ink3) 50%,transparent 50%); background-position:calc(100% - 18px) 55%,calc(100% - 12px) 55%; background-size:6px 6px; background-repeat:no-repeat; padding-right:34px; }
+      .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+      .checkline{ display:flex; align-items:center; gap:10px; padding:10px 2px; font-weight:500; cursor:pointer; min-height:44px; }
+      .checkline input{ width:22px; height:22px; accent-color:var(--brand); flex:0 0 auto; }
+      .hint{ font-size:13px; color:var(--ink3); margin-top:6px; }
+      .form-error{ background:var(--bad-soft); color:var(--bad); border-radius:10px; padding:10px 12px; font-size:14.5px; font-weight:500; margin-bottom:14px; }
+      .form-ok{ background:var(--ok-soft); color:var(--ok); border-radius:10px; padding:10px 12px; font-size:14.5px; font-weight:500; margin-bottom:14px; }
+
+      .btn{
+        display:inline-flex; align-items:center; justify-content:center; gap:8px;
+        font:inherit; font-weight:600; border-radius:12px; border:1.5px solid transparent;
+        padding:10px 16px; cursor:pointer; background:var(--brand); color:#fff; text-decoration:none;
+      }
+      @media (prefers-color-scheme: dark){ .btn{ color:#08130d; } }
+      .btn:active{ transform:translateY(1px); }
+      .btn.block{ width:100%; }
+      .btn.ghost{ background:transparent; color:var(--brand); border-color:var(--brand); }
+      @media (prefers-color-scheme: dark){ .btn.ghost{ color:var(--brand); } }
+      .btn.soft{ background:var(--brand-soft); color:var(--brand2); }
+      .btn.danger{ background:var(--bad); color:#fff; }
+      .btn.warnbtn{ background:var(--warn-soft); color:var(--warn); }
+      .btn.small{ min-height:2.25rem; padding:5px 12px; font-size:14px; border-radius:10px; }
+      .btn[disabled]{ opacity:.55; cursor:wait; }
+      .linkbtn{ background:none; border:0; color:var(--brand); font:inherit; font-weight:600; cursor:pointer; padding:8px 4px; min-height:44px; }
+      .actions-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+      /* ---------- app ---------- */
+      .app-head{
+        position:sticky; top:0; z-index:30; background:var(--brand); color:#fff;
+        padding:calc(10px + env(safe-area-inset-top,0px)) 16px 12px;
+      }
+      .app-head .top{ display:flex; align-items:center; gap:10px; max-width:1060px; margin:0 auto; }
+      .app-head .mark{ width:38px; height:38px; border-radius:11px; background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+      .app-head .mark svg{ width:24px; height:24px; }
+      .app-head h1{ font-size:24px; line-height:1; font-weight:700; }
+      .app-head .who{ margin-left:auto; text-align:right; font-size:12.5px; opacity:.85; max-width:46%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .alertbar{ max-width:1060px; margin:10px auto 0; background:#fff3cd; color:#664d03; border-radius:10px; padding:8px 12px; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; }
+      .alertbar.red{ background:#f8d7da; color:#842029; }
+      main.wrap{ max-width:1060px; margin:0 auto; padding:18px 14px calc(var(--nav-h) + 34px); }
+      @media (min-width:760px){ main.wrap{ padding-left:22px; padding-right:22px; } }
+      .tabpane h2{ font-size:26px; font-weight:700; margin-bottom:2px; }
+      .tabpane .sub{ color:var(--ink2); font-size:14.5px; margin:0 0 16px; }
+
+      .card{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; margin-bottom:14px; }
+      .card h3{ font-size:20px; font-weight:700; margin-bottom:10px; }
+      .stats{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+      @media (min-width:760px){ .stats{ grid-template-columns:repeat(4,1fr); } }
+      .stat{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px 14px 12px; }
+      .stat .k{ font-size:13px; font-weight:600; color:var(--ink2); display:flex; align-items:center; gap:6px; }
+      .stat .v{ font-family:"Barlow Condensed",sans-serif; font-size:32px; font-weight:700; line-height:1.1; margin-top:2px; }
+      .stat .d{ font-size:12.5px; color:var(--ink3); }
+      .pos{ color:var(--ok); } .neg{ color:var(--bad); }
+
+      .item{ display:flex; gap:10px; align-items:flex-start; padding:11px 0; border-top:1px solid var(--line); }
+      .item:first-of-type{ border-top:0; }
+      .item .grow{ flex:1; min-width:0; }
+      .item .t{ font-weight:600; }
+      .item .s{ font-size:13.5px; color:var(--ink2); }
+      .item .val{ font-weight:700; white-space:nowrap; text-align:right; }
+      .item .val small{ display:block; font-weight:500; color:var(--ink3); font-size:12px; }
+      .badge{ display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; vertical-align:1px; }
+      .badge.ok{ background:var(--ok-soft); color:var(--ok); }
+      .badge.warn{ background:var(--warn-soft); color:var(--warn); }
+      .badge.bad{ background:var(--bad-soft); color:var(--bad); }
+      .badge.soft{ background:var(--brand-soft); color:var(--brand2); }
+      .badge.gray{ background:var(--card2); color:var(--ink2); border:1px solid var(--line); }
+      .empty{ color:var(--ink3); font-size:14.5px; padding:8px 0 2px; }
+      .mini{ font-size:13px; color:var(--ink2); }
+
+      .loc-title{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:16.5px; margin-bottom:4px; }
+      .loc-title .fz{ margin-left:auto; }
+      .qtd{ font-family:"Barlow Condensed",sans-serif; font-size:24px; font-weight:700; }
+
+      .flux-row{ display:grid; grid-template-columns:64px 1fr 92px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+      .flux-row:first-of-type{ border-top:0; }
+      .flux-bars{ display:flex; flex-direction:column; gap:4px; }
+      .bar{ height:9px; border-radius:99px; min-width:2px; }
+      .bar.in{ background:var(--ok); } .bar.out{ background:var(--accent); }
+      .flux-val{ text-align:right; font-size:13.5px; }
+      .flux-val b{ display:block; font-size:14.5px; }
+
+      .tabbar{
+        position:fixed; left:0; right:0; bottom:0; z-index:40; background:var(--card);
+        border-top:1px solid var(--line); display:flex;
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+        box-shadow:0 -6px 18px -10px rgba(10,40,28,.25);
+      }
+      .tabbar button{
+        flex:1; background:none; border:0; font:inherit; cursor:pointer; color:var(--ink3);
+        display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 2px 7px;
+        font-size:11.5px; font-weight:600; min-height:56px;
+      }
+      .tabbar button svg{ width:23px; height:23px; }
+      .tabbar button.on{ color:var(--brand); }
+      .tabbar button .dot{ position:relative; }
+      .tabbar button .n{ position:absolute; top:-4px; right:-12px; background:var(--accent); color:#fff; font-size:10.5px; font-weight:700; border-radius:99px; padding:0 5px; line-height:16px; }
+
+      .toast{
+        position:fixed; left:50%; transform:translateX(-50%) translateY(20px); bottom:calc(var(--nav-h) + 18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+        background:var(--ink); color:var(--bg); padding:11px 18px; border-radius:12px; font-weight:600; font-size:15px;
+        opacity:0; pointer-events:none; transition:all .25s ease; z-index:90; max-width:92vw; text-align:center; box-shadow:var(--shadow);
+      }
+      .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+      .modal-veil{ position:fixed; inset:0; background:rgba(5,15,10,.55); z-index:80; display:flex; align-items:flex-end; justify-content:center; padding:0; }
+      @media (min-width:640px){ .modal-veil{ align-items:center; padding:20px; } }
+      .modal{ background:var(--card); width:100%; max-width:440px; border-radius:20px 20px 0 0; padding:22px 20px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))); }
+      @media (min-width:640px){ .modal{ border-radius:20px; padding-bottom:20px; } }
+      .modal h3{ font-size:22px; margin-bottom:8px; }
+      .modal p{ color:var(--ink2); margin:0 0 16px; }
+      .spin{ width:44px; height:44px; border-radius:50%; border:4px solid var(--brand-soft); border-top-color:var(--brand); animation:sp 0.9s linear infinite; margin:26px auto; }
+      @keyframes sp{ to{ transform:rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce){ .spin{ animation-duration:2.4s; } .btn:active{ transform:none; } }
+      .divider{ border:0; border-top:1px solid var(--line); margin:16px 0; }
+      .kv{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-size:15px; }
+      .kv:first-of-type{ border-top:0; }
+      .kv span{ color:var(--ink2); } .kv b{ text-align:right; }
+    </style>
+  </head>
+  <body>
+
+    <!-- ======================= CARREGANDO ======================= -->
+    <div id="tela-loading" class="gate">
+      <div style="text-align:center">
+        <div class="spin"></div>
+        <p class="mini">Conectando ao Pirarara Fishing…</p>
+      </div>
+    </div>
+
+    <!-- ======================= LOGIN ======================= -->
+    <div id="tela-login" class="gate hidden">
+      <div class="gate-card">
+        <div class="gate-brand">
+          <div class="gate-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3 12c2.8-3.6 6.2-5.4 9.7-5.4 2.5 0 4.3.8 6 2.1l2.3-1.6c-.4 1.6-.4 3.2 0 4.8l-2.3 2.6c-1.7 1.3-3.5 2-6 2C9.2 16.5 5.8 14.7 3 12Z" fill="#fff"/><path d="M3 12c2.8-3.6 6.2-5.4 9.7-5.4" stroke="#cf4a1c" stroke-width="1.6" fill="none"/><circle cx="8" cy="10.6" r="1.15" fill="#0b5b45"/><path d="M14.5 16.2c1.9 1.3 4.3 1.6 6.5.9-1.2 1.9-3.2 3-5.5 3.2" fill="#cf4a1c"/></svg>
+          </div>
+          <h1>Pirarara Fishing<small>Sistema de iscas · estoque, vendas e financeiro</small></h1>
+        </div>
+        <p class="gate-sub" id="login-sub">Entre com o e-mail e a senha do dono para abrir o sistema.</p>
+        <div class="seg" role="tablist" aria-label="Entrar ou primeiro acesso">
+          <button type="button" id="seg-entrar" class="on">Entrar</button>
+          <button type="button" id="seg-criar">Primeiro acesso</button>
+        </div>
+        <div id="login-erro" class="form-error hidden"></div>
+        <div id="login-ok" class="form-ok hidden"></div>
+        <form id="form-login" autocomplete="on">
+          <div class="field">
+            <label for="li-email">E-mail do dono</label>
+            <input class="input" id="li-email" type="email" inputmode="email" autocomplete="username" placeholder="ex.: dono@empresa.com.br" required />
+          </div>
+          <div class="field">
+            <label for="li-senha" id="li-senha-label">Senha</label>
+            <input class="input" id="li-senha" type="password" autocomplete="current-password" placeholder="Sua senha" required />
+          </div>
+          <div class="field hidden" id="wrap-senha2">
+            <label for="li-senha2">Repita a senha</label>
+            <input class="input" id="li-senha2" type="password" autocomplete="new-password" placeholder="Repita a senha criada" />
+          </div>
+          <p class="hint hidden" id="criar-hint">No primeiro acesso, o dono cria a própria senha aqui. Ela fica guardada no Firebase, com segurança — ninguém precisa mandar senha para ninguém. Use pelo menos 6 caracteres.</p>
+          <button class="btn block" type="submit" id="btn-login">Entrar no sistema</button>
+        </form>
+        <div style="text-align:center">
+          <button type="button" class="linkbtn" id="btn-esqueci">Esqueci minha senha</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================= BLOQUEADO ======================= -->
+    <div id="tela-bloqueado" class="gate hidden">
+      <div class="gate-card">
+        <div class="gate-brand">
+          <div class="gate-mark" style="background:var(--bad)" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="9.5" rx="2" fill="#fff"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" stroke="#fff" stroke-width="2.2" fill="none"/></svg>
+          </div>
+          <h1>Acesso bloqueado<small>Pirarara Fishing</small></h1>
+        </div>
+        <p class="gate-sub">O acesso ao sistema está bloqueado no momento por pendência da mensalidade. Assim que o pagamento for confirmado, o acesso é liberado — <strong>nenhum dado foi apagado</strong>: estoque, vendas e financeiro continuam guardados.</p>
+        <div class="kv"><span>Motivo</span><b id="bl-motivo">Mensalidade em aberto</b></div>
+        <div class="kv"><span>Mensalidade</span><b id="bl-valor">—</b></div>
+        <div class="kv"><span>Vencimento</span><b id="bl-venc">—</b></div>
+        <hr class="divider" />
+        <p class="mini" style="margin-bottom:10px"><strong>Área do administrador (Alan):</strong> digite o PIN para entrar e liberar o acesso.</p>
+        <div id="bl-erro" class="form-error hidden"></div>
+        <form id="form-pin-bloqueio">
+          <div class="field">
+            <label for="bl-pin">PIN do administrador</label>
+            <input class="input" id="bl-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN de 4 a 8 dígitos" />
+          </div>
+          <button class="btn block" type="submit">Entrar como administrador</button>
+        </form>
+        <div style="text-align:center; margin-top:6px">
+          <button type="button" class="linkbtn" id="btn-sair-bloqueado">Sair da conta</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================= APP ======================= -->
+    <div id="app" class="hidden">
+      <header class="app-head">
+        <div class="top">
+          <div class="mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3 12c2.8-3.6 6.2-5.4 9.7-5.4 2.5 0 4.3.8 6 2.1l2.3-1.6c-.4 1.6-.4 3.2 0 4.8l-2.3 2.6c-1.7 1.3-3.5 2-6 2C9.2 16.5 5.8 14.7 3 12Z" fill="#fff"/><circle cx="8" cy="10.6" r="1.15" fill="#0b5b45"/><path d="M14.5 16.2c1.9 1.3 4.3 1.6 6.5.9-1.2 1.9-3.2 3-5.5 3.2" fill="#ffb59d"/></svg>
+          </div>
+          <h1>Pirarara Fishing</h1>
+          <div class="who" id="head-who"></div>
+        </div>
+        <div id="head-alert" class="alertbar hidden"></div>
+      </header>
+
+      <main class="wrap">
+        <!-- ========== PAINEL ========== -->
+        <section class="tabpane" id="pane-painel">
+          <h2>Painel</h2>
+          <p class="sub">Resumo do negócio hoje: dinheiro, estoque e vencimentos.</p>
+          <div class="stats">
+            <div class="stat"><div class="k">Saldo do mês</div><div class="v" id="st-saldo">R$ 0,00</div><div class="d">recebido − pago neste mês</div></div>
+            <div class="stat"><div class="k">A receber</div><div class="v pos" id="st-receber">R$ 0,00</div><div class="d" id="st-receber-d">0 contas em aberto</div></div>
+            <div class="stat"><div class="k">A pagar</div><div class="v neg" id="st-pagar">R$ 0,00</div><div class="d" id="st-pagar-d">0 contas em aberto</div></div>
+            <div class="stat"><div class="k">Estoque baixo</div><div class="v" id="st-baixo">0</div><div class="d">produtos no mínimo ou abaixo</div></div>
+          </div>
+          <div class="card">
+            <h3>Vencimentos próximos</h3>
+            <div id="dash-venc"></div>
+          </div>
+          <div class="card">
+            <h3>Estoque baixo</h3>
+            <div id="dash-baixo"></div>
+          </div>
+          <div class="card">
+            <h3>Últimas vendas</h3>
+            <div id="dash-vendas"></div>
+          </div>
+        </section>
+
+        <!-- ========== ESTOQUE ========== -->
+        <section class="tabpane hidden" id="pane-estoque">
+          <h2>Estoque</h2>
+          <p class="sub">Separado por local: o que está na empresa e o que está consignado em cada pesqueiro.</p>
+          <div id="estoque-locais"></div>
+          <div class="card">
+            <h3>Movimentar estoque</h3>
+            <form id="form-mov">
+              <div class="field">
+                <label for="mov-tipo">Tipo de movimentação</label>
+                <select class="input" id="mov-tipo">
+                  <option value="entrada">Entrada (compra / produção)</option>
+                  <option value="transferencia">Transferência para pesqueiro</option>
+                  <option value="devolucao">Devolução do pesqueiro</option>
+                  <option value="perda">Perda / descarte</option>
+                  <option value="ajuste">Ajuste de contagem</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mov-produto">Produto</label>
+                <select class="input" id="mov-produto"></select>
+              </div>
+              <div class="field" id="wrap-mov-de">
+                <label for="mov-de">De (origem)</label>
+                <select class="input" id="mov-de"></select>
+              </div>
+              <div class="field" id="wrap-mov-para">
+                <label for="mov-para">Para (destino)</label>
+                <select class="input" id="mov-para"></select>
+              </div>
+              <div class="field">
+                <label for="mov-qtd" id="mov-qtd-label">Quantidade (pacotes)</label>
+                <input class="input" id="mov-qtd" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required />
+              </div>
+              <div class="field">
+                <label for="mov-obs">Observação (opcional)</label>
+                <input class="input" id="mov-obs" type="text" placeholder="Ex.: entrega de sexta-feira" />
+              </div>
+              <button class="btn block" type="submit">Registrar movimentação</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Últimas movimentações</h3>
+            <div id="mov-lista"></div>
+          </div>
+          <div class="card">
+            <h3>Produtos</h3>
+            <div id="prod-lista"></div>
+            <hr class="divider" />
+            <form id="form-prod">
+              <input type="hidden" id="p-id" />
+              <div class="field">
+                <label for="p-nome">Nome do produto</label>
+                <input class="input" id="p-nome" type="text" placeholder="Ex.: Cabeça de Tilápia" required />
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="p-preco">Preço de venda (R$)</label>
+                  <input class="input" id="p-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+                <div class="field">
+                  <label for="p-custo">Custo (R$)</label>
+                  <input class="input" id="p-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="p-min">Estoque mínimo total (pacotes)</label>
+                <input class="input" id="p-min" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required />
+                <p class="hint">Quando o total do produto (empresa + pesqueiros) ficar neste número ou abaixo, ele aparece em “estoque baixo” no Painel.</p>
+              </div>
+              <div class="actions-row">
+                <button class="btn" type="submit" id="btn-prod-salvar">Adicionar produto</button>
+                <button class="btn ghost hidden" type="button" id="btn-prod-cancelar">Cancelar edição</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- ========== VENDAS ========== -->
+        <section class="tabpane hidden" id="pane-vendas">
+          <h2>Vendas</h2>
+          <p class="sub">A venda baixa o estoque do local escolhido e gera a conta a receber automaticamente.</p>
+          <div class="card">
+            <h3>Nova venda</h3>
+            <form id="form-venda">
+              <div class="field">
+                <label for="v-cliente">Cliente (pesqueiro)</label>
+                <select class="input" id="v-cliente"></select>
+              </div>
+              <div class="field">
+                <label for="v-local">Sai de onde?</label>
+                <select class="input" id="v-local"></select>
+                <p class="hint">Escolha “consignado no pesqueiro” quando a isca já está lá no freezer, ou “empresa” quando sai direto da empresa.</p>
+              </div>
+              <div class="field">
+                <label for="v-produto">Produto</label>
+                <select class="input" id="v-produto"></select>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="v-qtd">Quantidade</label>
+                  <input class="input" id="v-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+                </div>
+                <div class="field">
+                  <label for="v-preco">Preço unitário (R$)</label>
+                  <input class="input" id="v-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="v-forma">Pagamento</label>
+                <select class="input" id="v-forma">
+                  <option value="prazo">A prazo (gera conta a receber)</option>
+                  <option value="vista">À vista (já recebido)</option>
+                </select>
+              </div>
+              <div class="field" id="wrap-v-venc">
+                <label for="v-venc">Vencimento do recebimento</label>
+                <input class="input" id="v-venc" type="date" />
+              </div>
+              <div class="field">
+                <label>Total da venda</label>
+                <div class="qtd" id="v-total">R$ 0,00</div>
+              </div>
+              <button class="btn block" type="submit">Registrar venda</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Últimas vendas</h3>
+            <div id="vendas-lista"></div>
+          </div>
+        </section>
+
+        <!-- ========== CLIENTES ========== -->
+        <section class="tabpane hidden" id="pane-clientes">
+          <h2>Clientes</h2>
+          <p class="sub">Pesqueiros e clientes que recebem as iscas, com ou sem freezer da empresa no local.</p>
+          <div class="card">
+            <h3 id="cl-form-title">Novo cliente</h3>
+            <form id="form-cliente">
+              <input type="hidden" id="cl-id" />
+              <div class="field">
+                <label for="cl-nome">Nome do pesqueiro / cliente</label>
+                <input class="input" id="cl-nome" type="text" placeholder="Ex.: Pesqueiro Lago Azul" required />
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="cl-tel">Telefone / WhatsApp</label>
+                  <input class="input" id="cl-tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" />
+                </div>
+                <div class="field">
+                  <label for="cl-resp">Responsável</label>
+                  <input class="input" id="cl-resp" type="text" placeholder="Nome de quem recebe" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="cl-end">Endereço</label>
+                <input class="input" id="cl-end" type="text" placeholder="Rua, número, cidade" />
+              </div>
+              <label class="checkline"><input type="checkbox" id="cl-freezer" /> Tem freezer da empresa neste local</label>
+              <div class="field">
+                <label for="cl-obs">Observações</label>
+                <textarea class="input" id="cl-obs" placeholder="Dia de entrega, ponto de referência…"></textarea>
+              </div>
+              <div class="actions-row">
+                <button class="btn" type="submit" id="btn-cliente-salvar">Salvar cliente</button>
+                <button class="btn ghost hidden" type="button" id="btn-cliente-cancelar">Cancelar edição</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Clientes cadastrados</h3>
+            <div id="clientes-lista"></div>
+          </div>
+        </section>
+
+        <!-- ========== FINANCEIRO ========== -->
+        <section class="tabpane hidden" id="pane-financeiro">
+          <h2>Financeiro</h2>
+          <p class="sub">Contas a receber e a pagar, com o fluxo de caixa dos últimos 6 meses.</p>
+          <div class="card">
+            <h3>Fluxo de caixa · 6 meses</h3>
+            <div id="fluxo"></div>
+            <p class="hint">Verde = recebido no mês · Laranja = pago no mês. Conta pelo dia do pagamento.</p>
+          </div>
+          <div class="card">
+            <h3>Nova conta</h3>
+            <form id="form-conta">
+              <div class="row2">
+                <div class="field">
+                  <label for="c-tipo">Tipo</label>
+                  <select class="input" id="c-tipo">
+                    <option value="receber">A receber</option>
+                    <option value="pagar">A pagar</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="c-valor">Valor (R$)</label>
+                  <input class="input" id="c-valor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="c-desc">Descrição</label>
+                <input class="input" id="c-desc" type="text" placeholder="Ex.: Compra de tilápia / Venda Pesqueiro Lago Azul" required />
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="c-venc">Vencimento</label>
+                  <input class="input" id="c-venc" type="date" required />
+                </div>
+                <div class="field">
+                  <label for="c-cat">Categoria</label>
+                  <input class="input" id="c-cat" type="text" placeholder="Ex.: Insumos, Combustível" />
+                </div>
+              </div>
+              <button class="btn block" type="submit">Lançar conta</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>A receber <span class="badge ok" id="fin-rec-total"></span></h3>
+            <div id="contas-receber"></div>
+          </div>
+          <div class="card">
+            <h3>A pagar <span class="badge bad" id="fin-pag-total"></span></h3>
+            <div id="contas-pagar"></div>
+          </div>
+          <div class="card">
+            <h3>Recebidos e pagos (recentes)</h3>
+            <div id="contas-pagas"></div>
+          </div>
+        </section>
+
+        <!-- ========== ACESSO ========== -->
+        <section class="tabpane hidden" id="pane-acesso">
+          <h2>Acesso e mensalidade</h2>
+          <p class="sub">Situação da assinatura do sistema e a área do administrador.</p>
+          <div class="card">
+            <h3>Mensalidade</h3>
+            <div class="kv"><span>Status do acesso</span><b id="ac-status">—</b></div>
+            <div class="kv"><span>Valor da mensalidade</span><b id="ac-valor">—</b></div>
+            <div class="kv"><span>Dia de vencimento</span><b id="ac-dia">—</b></div>
+            <div class="kv"><span>Último pagamento</span><b id="ac-ultimo">—</b></div>
+            <div class="kv"><span>Próximo vencimento</span><b id="ac-proximo">—</b></div>
+            <div class="kv"><span>Conta do dono</span><b id="ac-email">—</b></div>
+            <div id="ac-aviso"></div>
+          </div>
+
+          <div class="card" id="card-pin">
+            <h3>Área do administrador</h3>
+            <p class="mini" style="margin-bottom:12px">Só o Alan (administrador) mexe na mensalidade, no bloqueio e na liberação. Digite o PIN do administrador para abrir esta área.</p>
+            <div id="pin-erro" class="form-error hidden"></div>
+            <form id="form-pin">
+              <div class="field">
+                <label for="pin-input" id="pin-label">PIN do administrador</label>
+                <input class="input" id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN de 4 a 8 dígitos" />
+              </div>
+              <div class="field hidden" id="wrap-pin2">
+                <label for="pin-input2">Repita o PIN</label>
+                <input class="input" id="pin-input2" type="password" inputmode="numeric" autocomplete="off" placeholder="Repita o PIN" />
+              </div>
+              <button class="btn block" type="submit" id="btn-pin">Desbloquear área do administrador</button>
+            </form>
+          </div>
+
+          <div class="card hidden" id="card-admin">
+            <h3>Administração da mensalidade <span class="badge soft">Alan</span></h3>
+            <form id="form-mensalidade">
+              <div class="row2">
+                <div class="field">
+                  <label for="m-valor">Valor da mensalidade (R$)</label>
+                  <input class="input" id="m-valor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                </div>
+                <div class="field">
+                  <label for="m-dia">Dia de vencimento</label>
+                  <input class="input" id="m-dia" type="number" min="1" max="28" step="1" inputmode="numeric" placeholder="Ex.: 10" />
+                </div>
+              </div>
+              <button class="btn soft block" type="submit">Salvar valor e vencimento</button>
+            </form>
+            <hr class="divider" />
+            <form id="form-pagamento">
+              <div class="field">
+                <label for="pg-data">Data do pagamento recebido</label>
+                <input class="input" id="pg-data" type="date" />
+              </div>
+              <button class="btn block" type="submit">Registrar pagamento da mensalidade</button>
+              <p class="hint">Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento.</p>
+            </form>
+            <hr class="divider" />
+            <div id="admin-bloqueio"></div>
+            <hr class="divider" />
+            <div class="actions-row">
+              <button class="btn ghost" type="button" id="btn-reset-senha">Redefinir senha do dono por e-mail</button>
+              <button class="btn ghost" type="button" id="btn-trocar-pin">Trocar PIN do administrador</button>
+              <button class="btn ghost" type="button" id="btn-fechar-admin">Fechar área do administrador</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Conta</h3>
+            <p class="mini" id="conta-email" style="margin-bottom:10px"></p>
+            <button class="btn ghost" type="button" id="btn-sair">Sair da conta</button>
+          </div>
+        </section>
+      </main>
+
+      <nav class="tabbar" aria-label="Abas do sistema">
+        <button type="button" data-tab="painel" class="on">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
+          Painel
+        </button>
+        <button type="button" data-tab="estoque">
+          <span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2Z"/><path d="M4 8.2 12 12l8-3.8M12 12v8"/></svg><span class="n hidden" id="nav-baixo">0</span></span>
+          Estoque
+        </button>
+        <button type="button" data-tab="vendas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h2l2.4 11h9.7l2-8H7"/><circle cx="10" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/></svg>
+          Vendas
+        </button>
+        <button type="button" data-tab="clientes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.2" r="3.4"/><path d="M3.5 19.5c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.2c1.6.7 2.5 2 2.8 4"/></svg>
+          Clientes
+        </button>
+        <button type="button" data-tab="financeiro">
+          <span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.4"/><path d="M3 10h18M7 15h4"/></svg><span class="n hidden" id="nav-venc">0</span></span>
+          Financeiro
+        </button>
+        <button type="button" data-tab="acesso">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.2" r="1.3"/></svg>
+          Acesso
+        </button>
+      </nav>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+    <div id="modal-root"></div>
+
+    <script>
+    (function(){
+      "use strict";
+
+      /* ================= Firebase ================= */
+      var firebaseConfig = {
+        apiKey: "AIzaSyCM50Qh6aH-480XoZYRgCNX6BFBn13Kxu4",
+        authDomain: "pirarara-fishing.firebaseapp.com",
+        projectId: "pirarara-fishing",
+        storageBucket: "pirarara-fishing.firebasestorage.app",
+        messagingSenderId: "322154222316",
+        appId: "1:322154222316:web:41863f3723560e24050bc9"
+      };
+
+      var auth = null, db = null, fbOk = false;
+      try {
+        firebase.initializeApp(firebaseConfig);
+        auth = firebase.auth();
+        db = firebase.firestore();
+        fbOk = true;
+      } catch (e) {
+        fbOk = false;
+      }
+
+      /* ================= Estado ================= */
+      var S = {
+        user: null,
+        config: null,          // doc config/acesso
+        configLoaded: false,
+        produtos: [],
+        clientes: [],
+        estoque: [],           // docs {produtoId, localId, qtd}
+        vendas: [],
+        contas: [],
+        movs: [],
+        admin: false,          // PIN do administrador desbloqueado (só nesta sessão)
+        tab: "painel",
+        loginMode: "entrar",
+        unsubs: [],
+        seedTentado: false
+      };
+
+      var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
+
+      /* ================= Utilitários ================= */
+      function $(id){ return document.getElementById(id); }
+      function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+      function num(v){ var n = parseFloat(String(v == null ? "" : v).replace(/\./g,"").replace(",",".")); return isNaN(n) ? 0 : n; }
+      function numSimples(v){ var n = parseFloat(String(v == null ? "" : v).replace(",",".")); return isNaN(n) ? 0 : n; }
+      function fmtBRL(v){ return (Number(v) || 0).toLocaleString("pt-BR", { style:"currency", currency:"BRL" }); }
+      function pad(n){ return (n < 10 ? "0" : "") + n; }
+      function hojeISO(){ var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+      function isoDe(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+      function fmtData(iso){ if(!iso) return "—"; var p = String(iso).split("-"); if(p.length !== 3) return esc(iso); return p[2] + "/" + p[1] + "/" + p[0]; }
+      function somarDias(iso, dias){ var p = String(iso).split("-"); var d = new Date(+p[0], +p[1]-1, +p[2]); d.setDate(d.getDate() + dias); return isoDe(d); }
+      function mesKey(iso){ return String(iso || "").slice(0,7); }
+      function mesAtual(){ return hojeISO().slice(0,7); }
+      function nomeMes(key){ var nomes = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"]; var p = key.split("-"); return nomes[+p[1]-1] + "/" + p[0]; }
+      function toast(msg){
+        var t = $("toast"); t.textContent = msg; t.classList.add("show");
+        clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+      }
+      function confirmar(titulo, texto, rotuloOk, cb){
+        var root = $("modal-root");
+        root.innerHTML = '<div class="modal-veil"><div class="modal"><h3>' + esc(titulo) + '</h3><p>' + esc(texto) + '</p>' +
+          '<div class="actions-row"><button class="btn danger" id="cf-ok" type="button">' + esc(rotuloOk || "Confirmar") + '</button>' +
+          '<button class="btn ghost" id="cf-no" type="button">Voltar</button></div></div></div>';
+        $("cf-no").onclick = function(){ root.innerHTML = ""; };
+        $("cf-ok").onclick = function(){ root.innerHTML = ""; cb(); };
+      }
+      function erroAuth(code){
+        var m = {
+          "auth/invalid-email": "E-mail inválido. Confira e tente de novo.",
+          "auth/user-not-found": "Conta não encontrada. Se é o primeiro acesso, toque em “Primeiro acesso” para criar a senha.",
+          "auth/wrong-password": "Senha incorreta. Tente de novo.",
+          "auth/invalid-credential": "E-mail ou senha incorretos. Se é o primeiro acesso, toque em “Primeiro acesso”.",
+          "auth/email-already-in-use": "Este e-mail já tem conta. Use a aba “Entrar” com a senha já criada.",
+          "auth/weak-password": "Senha muito fraca. Use pelo menos 6 caracteres.",
+          "auth/too-many-requests": "Muitas tentativas. Aguarde um pouco e tente de novo.",
+          "auth/network-request-failed": "Sem conexão com a internet. Verifique e tente de novo.",
+          "auth/operation-not-allowed": "O login por e-mail e senha ainda não foi ativado no Firebase."
+        };
+        return m[code] || "Algo deu errado. Tente de novo.";
+      }
+      function sha256(texto){
+        if (window.crypto && crypto.subtle && window.TextEncoder) {
+          return crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto)).then(function(buf){
+            return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ("0" + b.toString(16)).slice(-2); }).join("");
+          });
+        }
+        return Promise.resolve("plain:" + texto);
+      }
+
+      /* ================= Telas ================= */
+      function mostrarTela(id){
+        ["tela-loading","tela-login","tela-bloqueado","app"].forEach(function(t){
+          $(t).classList.toggle("hidden", t !== id);
+        });
+      }
+
+      function decidirTela(){
+        if (!fbOk) {
+          mostrarTela("tela-login");
+          var e = $("login-erro");
+          e.textContent = "Não foi possível carregar o Firebase. Verifique a conexão com a internet e recarregue a página.";
+          e.classList.remove("hidden");
+          return;
+        }
+        if (!S.user) { mostrarTela("tela-login"); return; }
+        if (!S.configLoaded) { mostrarTela("tela-loading"); return; }
+        var bloqueado = S.config && S.config.bloqueado === true;
+        if (bloqueado && !S.admin) {
+          preencherBloqueado();
+          mostrarTela("tela-bloqueado");
+          return;
+        }
+        mostrarTela("app");
+        renderTudo();
+      }
+
+      function preencherBloqueado(){
+        var c = S.config || {};
+        var m = c.mensalidade || {};
+        $("bl-motivo").textContent = c.motivoBloqueio || "Mensalidade em aberto";
+        $("bl-valor").textContent = m.valor ? fmtBRL(m.valor) : "—";
+        $("bl-venc").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
+      }
+
+      /* ================= Login ================= */
+      function setLoginMode(mode){
+        S.loginMode = mode;
+        $("seg-entrar").classList.toggle("on", mode === "entrar");
+        $("seg-criar").classList.toggle("on", mode === "criar");
+        $("wrap-senha2").classList.toggle("hidden", mode !== "criar");
+        $("criar-hint").classList.toggle("hidden", mode !== "criar");
+        $("btn-esqueci").style.display = mode === "criar" ? "none" : "";
+        $("li-senha-label").textContent = mode === "criar" ? "Crie sua senha" : "Senha";
+        $("li-senha").setAttribute("autocomplete", mode === "criar" ? "new-password" : "current-password");
+        $("btn-login").textContent = mode === "criar" ? "Criar minha conta e entrar" : "Entrar no sistema";
+        $("login-sub").textContent = mode === "criar"
+          ? "Primeiro acesso: o dono cria aqui a própria senha da conta."
+          : "Entre com o e-mail e a senha do dono para abrir o sistema.";
+        $("login-erro").classList.add("hidden");
+        $("login-ok").classList.add("hidden");
+      }
+      $("seg-entrar").addEventListener("click", function(){ setLoginMode("entrar"); });
+      $("seg-criar").addEventListener("click", function(){ setLoginMode("criar"); });
+
+      function loginErro(msg){
+        var e = $("login-erro"); e.textContent = msg; e.classList.remove("hidden");
+        $("login-ok").classList.add("hidden");
+      }
+      function loginOkMsg(msg){
+        var e = $("login-ok"); e.textContent = msg; e.classList.remove("hidden");
+        $("login-erro").classList.add("hidden");
+      }
+
+      $("form-login").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        if (!fbOk) return;
+        var email = $("li-email").value.trim();
+        var senha = $("li-senha").value;
+        var btn = $("btn-login");
+        if (!email || !senha) { loginErro("Preencha o e-mail e a senha."); return; }
+        btn.disabled = true;
+        if (S.loginMode === "criar") {
+          var senha2 = $("li-senha2").value;
+          if (senha.length < 6) { btn.disabled = false; loginErro("A senha precisa de pelo menos 6 caracteres."); return; }
+          if (senha !== senha2) { btn.disabled = false; loginErro("As senhas não conferem. Digite a mesma senha nos dois campos."); return; }
+          auth.createUserWithEmailAndPassword(email, senha).then(function(cred){
+            return db.collection("config").doc("acesso").get().then(function(snap){
+              var cfg = snap.exists ? snap.data() : {};
+              if (cfg.ownerUid && cfg.ownerUid !== cred.user.uid) {
+                return cred.user.delete().then(function(){
+                  btn.disabled = false;
+                  loginErro("Já existe uma conta de dono cadastrada neste sistema. Use a aba “Entrar”. Se a senha foi esquecida, o administrador redefine pelo PIN.");
+                  if (auth.currentUser) auth.signOut();
+                });
+              }
+              return db.collection("config").doc("acesso").set({
+                ownerUid: cred.user.uid, ownerEmail: email
+              }, { merge: true }).then(function(){ btn.disabled = false; });
+            });
+          }).catch(function(err){ btn.disabled = false; loginErro(erroAuth(err.code)); });
+        } else {
+          auth.signInWithEmailAndPassword(email, senha).then(function(){
+            btn.disabled = false;
+          }).catch(function(err){ btn.disabled = false; loginErro(erroAuth(err.code)); });
+        }
+      });
+
+      $("btn-esqueci").addEventListener("click", function(){
+        var email = $("li-email").value.trim();
+        if (!email) { loginErro("Digite o e-mail da conta no campo acima e toque de novo em “Esqueci minha senha”."); return; }
+        auth.sendPasswordResetEmail(email).then(function(){
+          loginOkMsg("Enviamos um e-mail para redefinir a senha. Abra a caixa de entrada de " + email + " e siga o link.");
+        }).catch(function(err){ loginErro(erroAuth(err.code)); });
+      });
+
+      $("btn-sair-bloqueado").addEventListener("click", function(){ if (auth) auth.signOut(); });
+
+      /* ================= Sessão / dados ================= */
+      function limparListeners(){
+        S.unsubs.forEach(function(u){ try { u(); } catch(e){} });
+        S.unsubs = [];
+      }
+
+      function iniciarListeners(){
+        limparListeners();
+        S.configLoaded = false;
+        var cfgRef = db.collection("config").doc("acesso");
+        S.unsubs.push(cfgRef.onSnapshot(function(snap){
+          if (snap.exists) { S.config = snap.data(); }
+          else {
+            S.config = { bloqueado:false, motivoBloqueio:"", ultimoPagamento:"", proximoVencimento:"",
+              mensalidade:{ valor:0, diaVencimento:10 }, ownerUid: S.user.uid, ownerEmail: S.user.email };
+            cfgRef.set(S.config, { merge:true }).catch(function(){});
+          }
+          S.configLoaded = true;
+          semearProdutos();
+          decidirTela();
+        }, function(){ S.configLoaded = true; decidirTela(); }));
+
+        S.unsubs.push(db.collection("produtos").orderBy("nome").onSnapshot(function(snap){
+          S.produtos = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          semearProdutos();
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+        S.unsubs.push(db.collection("clientes").orderBy("nome").onSnapshot(function(snap){
+          S.clientes = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+        S.unsubs.push(db.collection("estoque").onSnapshot(function(snap){
+          S.estoque = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+        S.unsubs.push(db.collection("vendas").orderBy("data","desc").limit(60).onSnapshot(function(snap){
+          S.vendas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+        S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(300).onSnapshot(function(snap){
+          S.contas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+        S.unsubs.push(db.collection("movimentacoes").orderBy("criadoEm","desc").limit(25).onSnapshot(function(snap){
+          S.movs = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
+      }
+
+      function semearProdutos(){
+        if (S.seedTentado || !S.configLoaded || !S.user) return;
+        if (S.config && S.config.seedProdutos) { S.seedTentado = true; return; }
+        S.seedTentado = true;
+        db.collection("produtos").get().then(function(snap){
+          var writes = [];
+          if (snap.empty) {
+            PRODUTOS_INICIAIS.forEach(function(nome){
+              writes.push(db.collection("produtos").add({ nome:nome, preco:0, custo:0, estoqueMinimo:0, ativo:true }));
+            });
+          }
+          return Promise.all(writes).then(function(){
+            return db.collection("config").doc("acesso").set({ seedProdutos:true }, { merge:true });
+          });
+        }).catch(function(){});
+      }
+
+      if (fbOk) {
+        auth.onAuthStateChanged(function(user){
+          S.user = user || null;
+          S.admin = false;
+          if (user) { iniciarListeners(); }
+          else { limparListeners(); S.configLoaded = false; S.config = null; decidirTela(); }
+        });
+      } else {
+        decidirTela();
+      }
+
+      /* ================= Derivados ================= */
+      function locais(){
+        var arr = [{ id:"empresa", nome:"Empresa" }];
+        S.clientes.filter(function(c){ return c.ativo !== false; }).forEach(function(c){ arr.push({ id:c.id, nome:c.nome }); });
+        return arr;
+      }
+      function nomeLocal(id){ if (id === "empresa") return "Empresa"; var c = S.clientes.find(function(x){ return x.id === id; }); return c ? c.nome : "Local removido"; }
+      function nomeProduto(id){ var p = S.produtos.find(function(x){ return x.id === id; }); return p ? p.nome : "Produto removido"; }
+      function qtdEm(produtoId, localId){
+        var d = S.estoque.find(function(e){ return e.produtoId === produtoId && e.localId === localId; });
+        return d ? (Number(d.qtd) || 0) : 0;
+      }
+      function qtdTotalProduto(produtoId){
+        return S.estoque.filter(function(e){ return e.produtoId === produtoId; }).reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+      }
+      function produtosBaixos(){
+        return S.produtos.filter(function(p){ return p.ativo !== false; }).filter(function(p){
+          return (Number(p.estoqueMinimo) || 0) > 0 && qtdTotalProduto(p.id) <= (Number(p.estoqueMinimo) || 0);
+        }).map(function(p){ return { produto:p, total:qtdTotalProduto(p.id) }; });
+      }
+      function contasPendentes(tipo){ return S.contas.filter(function(c){ return c.tipo === tipo && c.status !== "pago"; }); }
+      function soma(arr){ return arr.reduce(function(s,c){ return s + (Number(c.valor) || 0); }, 0); }
+      function mensalidadeVencida(){
+        var c = S.config; if (!c || !c.proximoVencimento) return false;
+        return c.proximoVencimento < hojeISO();
+      }
+      function mensalidadeVenceEmBreve(){
+        var c = S.config; if (!c || !c.proximoVencimento || c.bloqueado) return false;
+        return c.proximoVencimento >= hojeISO() && c.proximoVencimento <= somarDias(hojeISO(), 5);
+      }
+
+      /* ================= Navegação ================= */
+      function irPara(tab){
+        S.tab = tab;
+        document.querySelectorAll(".tabbar button").forEach(function(b){ b.classList.toggle("on", b.dataset.tab === tab); });
+        ["painel","estoque","vendas","clientes","financeiro","acesso"].forEach(function(t){
+          $("pane-" + t).classList.toggle("hidden", t !== tab);
+        });
+        window.scrollTo(0, 0);
+      }
+      document.querySelectorAll(".tabbar button").forEach(function(b){
+        b.addEventListener("click", function(){ irPara(b.dataset.tab); });
+      });
+
+      function renderTudo(){
+        if (!S.user || $("app").classList.contains("hidden")) { atualizarAcesso(); return; }
+        renderCabecalho();
+        renderPainel();
+        renderEstoque();
+        renderVendas();
+        renderClientes();
+        renderFinanceiro();
+        renderAcesso();
+      }
+
+      function renderCabecalho(){
+        $("head-who").textContent = S.user ? (S.user.email || "") : "";
+        var alertEl = $("head-alert");
+        if (S.config && S.config.bloqueado) {
+          alertEl.className = "alertbar red";
+          alertEl.textContent = "Acesso bloqueado pelo administrador — você entrou com o PIN para administrar. Libere na aba Acesso.";
+        } else if (mensalidadeVencida()) {
+          alertEl.className = "alertbar red";
+          alertEl.textContent = "Mensalidade vencida em " + fmtData(S.config.proximoVencimento) + ". O bloqueio é manual, feito pelo administrador na aba Acesso.";
+        } else if (mensalidadeVenceEmBreve()) {
+          alertEl.className = "alertbar";
+          alertEl.textContent = "A mensalidade vence em " + fmtData(S.config.proximoVencimento) + ".";
+        } else {
+          alertEl.className = "alertbar hidden"; alertEl.textContent = "";
+        }
+        var nb = $("nav-baixo"); var baixos = produtosBaixos().length;
+        nb.textContent = baixos; nb.classList.toggle("hidden", baixos === 0);
+        var hoje = hojeISO(), limite = somarDias(hoje, 7);
+        var venc = S.contas.filter(function(c){ return c.status !== "pago" && c.vencimento <= limite; }).length;
+        var nv = $("nav-venc"); nv.textContent = venc; nv.classList.toggle("hidden", venc === 0);
+      }
+
+      /* ================= Painel ================= */
+      function renderPainel(){
+        var mk = mesAtual();
+        var recebidas = S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
+        var pagas = S.contas.filter(function(c){ return c.tipo === "pagar" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
+        var saldo = soma(recebidas) - soma(pagas);
+        var el = $("st-saldo");
+        el.textContent = fmtBRL(saldo);
+        el.className = "v " + (saldo < 0 ? "neg" : "pos");
+        var rec = contasPendentes("receber"), pag = contasPendentes("pagar");
+        $("st-receber").textContent = fmtBRL(soma(rec));
+        $("st-receber-d").textContent = rec.length + (rec.length === 1 ? " conta em aberto" : " contas em aberto");
+        $("st-pagar").textContent = fmtBRL(soma(pag));
+        $("st-pagar-d").textContent = pag.length + (pag.length === 1 ? " conta em aberto" : " contas em aberto");
+        var baixos = produtosBaixos();
+        $("st-baixo").textContent = baixos.length;
+
+        var hoje = hojeISO(), limite = somarDias(hoje, 7);
+        var venc = S.contas.filter(function(c){ return c.status !== "pago" && c.vencimento <= limite; })
+          .sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; }).slice(0, 8);
+        var html = "";
+        if (S.config && S.config.proximoVencimento && S.config.proximoVencimento <= limite && !S.config.bloqueado) {
+          var atrasada = S.config.proximoVencimento < hoje;
+          html += '<div class="item"><div class="grow"><div class="t">Mensalidade do sistema</div><div class="s">Vence ' + fmtData(S.config.proximoVencimento) + '</div></div>' +
+            '<div class="val">' + fmtBRL((S.config.mensalidade || {}).valor || 0) + '<small>' + (atrasada ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">a vencer</span>') + '</small></div></div>';
+        }
+        venc.forEach(function(c){
+          var atrasada = c.vencimento < hoje;
+          html += '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div><div class="s">' +
+            (c.tipo === "receber" ? "A receber" : "A pagar") + ' · vence ' + fmtData(c.vencimento) + '</div></div>' +
+            '<div class="val">' + fmtBRL(c.valor) + '<small>' + (atrasada ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">próxima</span>') + '</small></div></div>';
+        });
+        $("dash-venc").innerHTML = html || '<p class="empty">Nada vencendo nos próximos 7 dias. Tudo em dia.</p>';
+
+        if (baixos.length) {
+          $("dash-baixo").innerHTML = baixos.map(function(b){
+            return '<div class="item"><div class="grow"><div class="t">' + esc(b.produto.nome) + '</div><div class="s">Mínimo: ' + b.produto.estoqueMinimo + ' pacotes</div></div>' +
+              '<div class="val">' + b.total + ' <small>pacotes no total</small></div></div>';
+          }).join("");
+        } else {
+          $("dash-baixo").innerHTML = '<p class="empty">Nenhum produto no estoque mínimo.</p>';
+        }
+
+        if (S.vendas.length) {
+          $("dash-vendas").innerHTML = S.vendas.slice(0, 5).map(function(v){ return linhaVenda(v, false); }).join("");
+        } else {
+          $("dash-vendas").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
+        }
+      }
+
+      function linhaVenda(v, comAcoes){
+        var forma = v.forma === "vista" ? '<span class="badge ok">à vista</span>' : '<span class="badge soft">a prazo</span>';
+        var h = '<div class="item"><div class="grow"><div class="t">' + esc(v.produtoNome) + ' · ' + v.qtd + ' un.</div>' +
+          '<div class="s">' + esc(v.clienteNome) + ' · saiu de: ' + esc(v.localNome) + ' · ' + fmtData(v.data) + ' ' + forma + '</div></div>' +
+          '<div class="val">' + fmtBRL(v.total) + '</div></div>';
+        if (comAcoes) {
+          h += '<div class="actions-row" style="margin:0 0 10px"><button class="btn small warnbtn" type="button" data-cancelar-venda="' + v.id + '">Cancelar venda (devolve ao estoque)</button></div>';
+        }
+        return h;
+      }
+
+      /* ================= Estoque ================= */
+      function preencherSelect(sel, opcoes, valorAtual){
+        var atual = valorAtual != null ? valorAtual : sel.value;
+        sel.innerHTML = opcoes.map(function(o){ return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join("");
+        if (atual && opcoes.some(function(o){ return o.value === atual; })) sel.value = atual;
+      }
+      function opcoesProdutos(){ return S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){ return { value:p.id, label:p.nome }; }); }
+      function opcoesLocais(){ return locais().map(function(l){ return { value:l.id, label:l.nome }; }); }
+      function opcoesClientes(){ return S.clientes.filter(function(c){ return c.ativo !== false; }).map(function(c){ return { value:c.id, label:c.nome }; }); }
+
+      function renderEstoque(){
+        var locs = locais();
+        var html = "";
+        locs.forEach(function(l){
+          var itens = S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){
+            return { p:p, q:qtdEm(p.id, l.id) };
+          });
+          var totalLocal = itens.reduce(function(s,i){ return s + i.q; }, 0);
+          html += '<div class="card"><div class="loc-title">' + esc(l.nome) +
+            (l.id !== "empresa" && clienteTemFreezer(l.id) ? '<span class="badge soft fz">freezer da empresa</span>' : '<span class="mini fz">' + totalLocal + ' pacotes</span>') + '</div>';
+          itens.forEach(function(i){
+            var baixo = (Number(i.p.estoqueMinimo) || 0) > 0 && qtdTotalProduto(i.p.id) <= (Number(i.p.estoqueMinimo) || 0);
+            html += '<div class="item"><div class="grow"><div class="t">' + esc(i.p.nome) + '</div><div class="s">Venda ' + fmtBRL(i.p.preco) + ' · custo ' + fmtBRL(i.p.custo) + (baixo ? ' · <span class="badge warn">estoque baixo</span>' : '') + '</div></div><div class="qtd">' + i.q + '</div></div>';
+          });
+          html += '</div>';
+        });
+        $("estoque-locais").innerHTML = html || '<div class="card"><p class="empty">Cadastre produtos e clientes para ver o estoque.</p></div>';
+
+        preencherSelect($("mov-produto"), opcoesProdutos());
+        preencherSelect($("mov-de"), opcoesLocais());
+        preencherSelect($("mov-para"), opcoesLocais());
+        ajustarCamposMov();
+
+        if (S.movs.length) {
+          $("mov-lista").innerHTML = S.movs.map(function(m){
+            var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
+            var rota = "";
+            if (m.tipo === "entrada") rota = "→ " + esc(m.paraNome || "");
+            else if (m.tipo === "perda") rota = "em " + esc(m.deNome || "");
+            else if (m.tipo === "ajuste") rota = "em " + esc(m.paraNome || "") + " · novo total";
+            else rota = esc(m.deNome || "") + " → " + esc(m.paraNome || "");
+            return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
+              '<div class="s">' + rota + ' · ' + fmtData(m.data) + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
+              '<div class="val">' + m.qtd + ' <small>pacotes</small></div></div>';
+          }).join("");
+        } else {
+          $("mov-lista").innerHTML = '<p class="empty">Nenhuma movimentação registrada ainda.</p>';
+        }
+
+        if (S.produtos.length) {
+          $("prod-lista").innerHTML = S.produtos.map(function(p){
+            return '<div class="item"><div class="grow"><div class="t">' + esc(p.nome) + (p.ativo === false ? ' <span class="badge gray">inativo</span>' : '') + '</div>' +
+              '<div class="s">Venda ' + fmtBRL(p.preco) + ' · custo ' + fmtBRL(p.custo) + ' · mínimo ' + (p.estoqueMinimo || 0) + ' · total em estoque: ' + qtdTotalProduto(p.id) + '</div></div>' +
+              '<div><button class="btn small soft" type="button" data-editar-produto="' + p.id + '">Editar</button></div></div>';
+          }).join("");
+        } else {
+          $("prod-lista").innerHTML = '<p class="empty">Nenhum produto cadastrado.</p>';
+        }
+      }
+      function clienteTemFreezer(id){ var c = S.clientes.find(function(x){ return x.id === id; }); return !!(c && c.freezer); }
+
+      function ajustarCamposMov(){
+        var tipo = $("mov-tipo").value;
+        $("wrap-mov-de").classList.toggle("hidden", tipo === "entrada" || tipo === "ajuste");
+        $("wrap-mov-para").classList.toggle("hidden", tipo === "perda");
+        $("mov-qtd-label").textContent = tipo === "ajuste" ? "Nova quantidade total no local (pacotes)" : "Quantidade (pacotes)";
+        if (tipo === "devolucao") { $("mov-para").value = "empresa"; }
+        if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
+      }
+      $("mov-tipo").addEventListener("change", ajustarCamposMov);
+
+      /* ================= Vendas ================= */
+      function renderVendas(){
+        preencherSelect($("v-cliente"), opcoesClientes());
+        preencherSelect($("v-produto"), opcoesProdutos());
+        atualizarLocalVenda();
+        atualizarPrecoVenda(false);
+        if (!$("v-venc").value) $("v-venc").value = somarDias(hojeISO(), 7);
+        if (S.vendas.length) {
+          $("vendas-lista").innerHTML = S.vendas.map(function(v){ return linhaVenda(v, true); }).join("");
+        } else {
+          $("vendas-lista").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
+        }
+      }
+      function atualizarLocalVenda(){
+        var cid = $("v-cliente").value;
+        var c = S.clientes.find(function(x){ return x.id === cid; });
+        var opcoes = [{ value:"empresa", label:"Empresa (sai da empresa)" }];
+        if (c) opcoes.push({ value:c.id, label:"Consignado no pesqueiro (" + c.nome + ")" });
+        preencherSelect($("v-local"), opcoes);
+      }
+      function atualizarPrecoVenda(forcar){
+        var p = S.produtos.find(function(x){ return x.id === $("v-produto").value; });
+        if (p && (forcar || !$("v-preco").value)) $("v-preco").value = p.preco ? String(p.preco) : "";
+        atualizarTotalVenda();
+      }
+      function atualizarTotalVenda(){
+        var q = numSimples($("v-qtd").value), pr = numSimples($("v-preco").value);
+        $("v-total").textContent = fmtBRL(q * pr);
+      }
+      $("v-cliente").addEventListener("change", atualizarLocalVenda);
+      $("v-produto").addEventListener("change", function(){ atualizarPrecoVenda(true); });
+      $("v-qtd").addEventListener("input", atualizarTotalVenda);
+      $("v-preco").addEventListener("input", atualizarTotalVenda);
+      $("v-forma").addEventListener("change", function(){
+        $("wrap-v-venc").classList.toggle("hidden", $("v-forma").value === "vista");
+      });
+
+      /* ================= Clientes ================= */
+      function renderClientes(){
+        var ativos = S.clientes.filter(function(c){ return c.ativo !== false; });
+        var inativos = S.clientes.filter(function(c){ return c.ativo === false; });
+        function linha(c){
+          var total = S.estoque.filter(function(e){ return e.localId === c.id; }).reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+          var receber = soma(S.contas.filter(function(x){ return x.clienteId === c.id && x.tipo === "receber" && x.status !== "pago"; }));
+          return '<div class="item"><div class="grow"><div class="t">' + esc(c.nome) + (c.freezer ? ' <span class="badge soft">freezer da empresa</span>' : '') + (c.ativo === false ? ' <span class="badge gray">inativo</span>' : '') + '</div>' +
+            '<div class="s">' + [c.telefone, c.responsavel, c.endereco].filter(Boolean).map(esc).join(" · ") + '</div>' +
+            '<div class="s">Estoque consignado: ' + total + ' pacotes' + (receber > 0 ? ' · a receber: ' + fmtBRL(receber) : '') + (c.observacoes ? ' · ' + esc(c.observacoes) : '') + '</div></div>' +
+            '<div><button class="btn small soft" type="button" data-editar-cliente="' + c.id + '">Editar</button></div></div>';
+        }
+        var html = ativos.map(linha).join("");
+        if (inativos.length) html += '<p class="mini" style="margin-top:10px">Inativos</p>' + inativos.map(linha).join("");
+        $("clientes-lista").innerHTML = html || '<p class="empty">Nenhum cliente cadastrado ainda. Use o formulário acima.</p>';
+      }
+
+      /* ================= Financeiro ================= */
+      function renderFinanceiro(){
+        var meses = [];
+        var base = new Date(); base.setDate(1);
+        for (var i = 5; i >= 0; i--) { var d = new Date(base.getFullYear(), base.getMonth() - i, 1); meses.push(isoDe(d).slice(0,7)); }
+        var dados = meses.map(function(mk){
+          var rec = soma(S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; }));
+          var pag = soma(S.contas.filter(function(c){ return c.tipo === "pagar" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; }));
+          return { mk:mk, rec:rec, pag:pag };
+        });
+        var max = Math.max.apply(null, dados.map(function(d){ return Math.max(d.rec, d.pag); }).concat([1]));
+        $("fluxo").innerHTML = dados.map(function(d){
+          return '<div class="flux-row"><div><b>' + esc(nomeMes(d.mk).split("/")[0].slice(0,3)) + '</b><div class="mini">' + d.mk.split("-")[0] + '</div></div>' +
+            '<div class="flux-bars"><div class="bar in" style="width:' + Math.round(d.rec / max * 100) + '%"></div><div class="bar out" style="width:' + Math.round(d.pag / max * 100) + '%"></div></div>' +
+            '<div class="flux-val"><b class="' + (d.rec - d.pag < 0 ? "neg" : "pos") + '">' + fmtBRL(d.rec - d.pag) + '</b><span class="mini">+' + fmtBRL(d.rec) + ' · −' + fmtBRL(d.pag) + '</span></div></div>';
+        }).join("");
+
+        function linhaConta(c, acoes){
+          var hoje = hojeISO();
+          var status = c.status === "pago"
+            ? '<span class="badge ok">' + (c.tipo === "receber" ? "recebido" : "pago") + (c.dataPagamento ? " em " + fmtData(c.dataPagamento) : "") + '</span>'
+            : (c.vencimento < hoje ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">em aberto</span>');
+          var h = '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div>' +
+            '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + '</div></div>' +
+            '<div class="val">' + fmtBRL(c.valor) + '</div></div>';
+          if (acoes) {
+            h += '<div class="actions-row" style="margin:0 0 10px">';
+            if (c.status !== "pago") h += '<button class="btn small" type="button" data-pagar-conta="' + c.id + '">' + (c.tipo === "receber" ? "Marcar recebido" : "Marcar pago") + '</button>';
+            else h += '<button class="btn small ghost" type="button" data-reabrir-conta="' + c.id + '">Reabrir</button>';
+            h += '<button class="btn small warnbtn" type="button" data-excluir-conta="' + c.id + '">Excluir</button></div>';
+          }
+          return h;
+        }
+        var rec = contasPendentes("receber").slice().sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; });
+        var pag = contasPendentes("pagar").slice().sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; });
+        $("fin-rec-total").textContent = fmtBRL(soma(rec));
+        $("fin-pag-total").textContent = fmtBRL(soma(pag));
+        $("contas-receber").innerHTML = rec.length ? rec.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
+        $("contas-pagar").innerHTML = pag.length ? pag.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
+        var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; }).slice(0, 15);
+        $("contas-pagas").innerHTML = pagas.length ? pagas.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta baixada ainda.</p>';
+        if (!$("c-venc").value) $("c-venc").value = hojeISO();
+      }
+
+      /* ================= Acesso ================= */
+      function atualizarAcesso(){ renderAcesso(); }
+      function renderAcesso(){
+        var c = S.config; if (!c) return;
+        var m = c.mensalidade || {};
+        var vencida = mensalidadeVencida();
+        $("ac-status").innerHTML = c.bloqueado
+          ? '<span class="badge bad">Bloqueado</span>'
+          : (vencida ? '<span class="badge warn">Liberado · mensalidade vencida</span>' : '<span class="badge ok">Liberado</span>');
+        $("ac-valor").textContent = m.valor ? fmtBRL(m.valor) : "A definir pelo administrador";
+        $("ac-dia").textContent = m.diaVencimento ? ("dia " + m.diaVencimento + " de cada mês") : "—";
+        $("ac-ultimo").textContent = c.ultimoPagamento ? fmtData(c.ultimoPagamento) : "Nenhum registrado";
+        $("ac-proximo").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
+        $("ac-email").textContent = c.ownerEmail || (S.user ? S.user.email : "—");
+        $("ac-aviso").innerHTML = c.bloqueado
+          ? '<div class="form-error" style="margin-top:12px">Acesso bloqueado: ' + esc(c.motivoBloqueio || "mensalidade em aberto") + '. Nenhum dado foi apagado.</div>'
+          : (vencida ? '<div class="form-error" style="margin-top:12px;background:var(--warn-soft);color:var(--warn)">Mensalidade vencida em ' + fmtData(c.proximoVencimento) + '. O acesso continua liberado até o administrador bloquear manualmente.</div>' : '');
+        $("conta-email").textContent = "Conectado como " + (S.user ? S.user.email : "") + ". A sessão fica salva neste aparelho.";
+
+        var temPin = !!c.pinHash;
+        $("pin-label").textContent = temPin ? "PIN do administrador" : "Primeiro uso: crie o PIN do administrador (Alan)";
+        $("wrap-pin2").classList.toggle("hidden", temPin);
+        $("btn-pin").textContent = temPin ? "Desbloquear área do administrador" : "Criar PIN e desbloquear";
+        $("card-pin").classList.toggle("hidden", S.admin);
+        $("card-admin").classList.toggle("hidden", !S.admin);
+        if (S.admin) {
+          if (document.activeElement !== $("m-valor")) $("m-valor").value = m.valor ? String(m.valor) : "";
+          if (document.activeElement !== $("m-dia")) $("m-dia").value = m.diaVencimento ? String(m.diaVencimento) : "";
+          if (!$("pg-data").value) $("pg-data").value = hojeISO();
+          $("admin-bloqueio").innerHTML = c.bloqueado
+            ? '<p class="mini" style="margin-bottom:10px">O acesso do dono está <strong>bloqueado</strong>. Motivo: ' + esc(c.motivoBloqueio || "—") + '.</p><button class="btn block" type="button" id="btn-liberar">Liberar acesso do dono</button>'
+            : '<div class="field"><label for="motivo-bloqueio">Motivo do bloqueio (aparece para o dono)</label><input class="input" id="motivo-bloqueio" type="text" value="Mensalidade em aberto" /></div><button class="btn danger block" type="button" id="btn-bloquear">Bloquear acesso do dono</button><p class="hint">Bloquear não apaga nada: estoque, vendas e financeiro ficam guardados e voltam quando liberar.</p>';
+          var bLib = $("btn-liberar"), bBlo = $("btn-bloquear");
+          if (bLib) bLib.addEventListener("click", function(){
+            confirmar("Liberar acesso?", "O dono volta a ver estoque, vendas e financeiro normalmente.", "Liberar acesso", function(){
+              db.collection("config").doc("acesso").set({ bloqueado:false, motivoBloqueio:"" }, { merge:true })
+                .then(function(){ toast("Acesso liberado."); }).catch(function(){ toast("Erro ao liberar. Tente de novo."); });
+            });
+          });
+          if (bBlo) bBlo.addEventListener("click", function(){
+            var motivo = $("motivo-bloqueio").value.trim() || "Mensalidade em aberto";
+            confirmar("Bloquear acesso do dono?", "Ele verá apenas a tela de bloqueado, sem estoque, vendas ou financeiro. Nenhum dado é apagado.", "Bloquear acesso", function(){
+              db.collection("config").doc("acesso").set({ bloqueado:true, motivoBloqueio:motivo }, { merge:true })
+                .then(function(){ toast("Acesso bloqueado."); }).catch(function(){ toast("Erro ao bloquear. Tente de novo."); });
+            });
+          });
+        }
+      }
+
+      function tentarPin(pin, erroEl, ok){
+        var c = S.config || {};
+        if (!pin) { erroEl.textContent = "Digite o PIN."; erroEl.classList.remove("hidden"); return; }
+        if (!c.pinHash) {
+          erroEl.textContent = "Ainda não há PIN de administrador criado. Crie na aba Acesso, dentro do sistema.";
+          erroEl.classList.remove("hidden"); return;
+        }
+        sha256(pin).then(function(h){
+          if (h === c.pinHash || c.pinHash === "plain:" + pin) { S.admin = true; ok(); }
+          else { erroEl.textContent = "PIN incorreto. Tente de novo."; erroEl.classList.remove("hidden"); }
+        });
+      }
+
+      $("form-pin-bloqueio").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        tentarPin($("bl-pin").value.trim(), $("bl-erro"), function(){
+          $("bl-pin").value = "";
+          decidirTela();
+          irPara("acesso");
+          toast("Bem-vindo, administrador. Libere o acesso na aba Acesso.");
+        });
+      });
+
+      $("form-pin").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var c = S.config || {};
+        var erro = $("pin-erro");
+        var pin = $("pin-input").value.trim();
+        if (!c.pinHash) {
+          var pin2 = $("pin-input2").value.trim();
+          if (!/^\d{4,8}$/.test(pin)) { erro.textContent = "O PIN precisa ter de 4 a 8 números."; erro.classList.remove("hidden"); return; }
+          if (pin !== pin2) { erro.textContent = "Os PINs não conferem. Digite o mesmo PIN nos dois campos."; erro.classList.remove("hidden"); return; }
+          sha256(pin).then(function(h){
+            db.collection("config").doc("acesso").set({ pinHash:h }, { merge:true }).then(function(){
+              S.admin = true; $("pin-input").value = ""; $("pin-input2").value = "";
+              erro.classList.add("hidden"); renderTudo(); toast("PIN do administrador criado.");
+            });
+          });
+          return;
+        }
+        tentarPin(pin, erro, function(){
+          $("pin-input").value = ""; erro.classList.add("hidden"); renderTudo(); toast("Área do administrador desbloqueada.");
+        });
+      });
+
+      $("form-mensalidade").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var valor = numSimples($("m-valor").value);
+        var dia = parseInt($("m-dia").value, 10);
+        if (isNaN(dia) || dia < 1 || dia > 28) { toast("O dia de vencimento precisa ser de 1 a 28."); return; }
+        var dados = { mensalidade:{ valor:valor, diaVencimento:dia } };
+        if (!S.config.proximoVencimento) dados.proximoVencimento = proximoVencimentoAPartir(hojeISO(), dia);
+        db.collection("config").doc("acesso").set(dados, { merge:true })
+          .then(function(){ toast("Mensalidade salva: " + fmtBRL(valor) + ", vence dia " + dia + "."); })
+          .catch(function(){ toast("Erro ao salvar. Tente de novo."); });
+      });
+
+      function proximoVencimentoAPartir(baseISO, dia){
+        var p = baseISO.split("-");
+        var cand = new Date(+p[0], +p[1]-1, dia);
+        if (isoDe(cand) <= baseISO) cand = new Date(+p[0], +p[1], dia);
+        return isoDe(cand);
+      }
+
+      $("form-pagamento").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var data = $("pg-data").value || hojeISO();
+        var dia = (S.config.mensalidade || {}).diaVencimento || 10;
+        var prox = proximoVencimentoAPartir(data, dia);
+        db.collection("config").doc("acesso").set({ ultimoPagamento:data, proximoVencimento:prox }, { merge:true })
+          .then(function(){ toast("Pagamento registrado. Próximo vencimento: " + fmtData(prox) + "."); })
+          .catch(function(){ toast("Erro ao registrar. Tente de novo."); });
+      });
+
+      $("btn-reset-senha").addEventListener("click", function(){
+        var email = (S.config && S.config.ownerEmail) || (S.user && S.user.email);
+        if (!email) { toast("E-mail do dono não encontrado."); return; }
+        auth.sendPasswordResetEmail(email).then(function(){
+          toast("E-mail de redefinição enviado para " + email + ".");
+        }).catch(function(err){ toast(erroAuth(err.code)); });
+      });
+
+      $("btn-trocar-pin").addEventListener("click", function(){
+        confirmar("Trocar o PIN do administrador?", "O PIN atual deixa de valer e você define um novo em seguida, aqui na aba Acesso.", "Trocar PIN", function(){
+          db.collection("config").doc("acesso").set({ pinHash:"" }, { merge:true }).then(function(){
+            S.admin = false; if (S.config) S.config.pinHash = "";
+            renderTudo(); irPara("acesso"); toast("Defina o novo PIN no formulário acima.");
+          });
+        });
+      });
+      $("btn-fechar-admin").addEventListener("click", function(){ S.admin = false; renderTudo(); });
+      $("btn-sair").addEventListener("click", function(){ auth.signOut(); });
+
+      /* ================= Ações: estoque ================= */
+      function ajustarEstoque(batch, produtoId, localId, delta, novoTotal){
+        var ref = db.collection("estoque").doc(produtoId + "__" + localId);
+        if (typeof novoTotal === "number") {
+          batch.set(ref, { produtoId:produtoId, localId:localId, produtoNome:nomeProduto(produtoId), localNome:nomeLocal(localId), qtd:novoTotal }, { merge:true });
+        } else {
+          batch.set(ref, { produtoId:produtoId, localId:localId, produtoNome:nomeProduto(produtoId), localNome:nomeLocal(localId), qtd:firebase.firestore.FieldValue.increment(delta) }, { merge:true });
+        }
+      }
+      function registrarMov(batch, dados){
+        var ref = db.collection("movimentacoes").doc();
+        dados.criadoEm = firebase.firestore.FieldValue.serverTimestamp();
+        dados.data = dados.data || hojeISO();
+        batch.set(ref, dados);
+      }
+
+      $("form-mov").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var tipo = $("mov-tipo").value;
+        var pid = $("mov-produto").value;
+        var de = $("mov-de").value, para = $("mov-para").value;
+        var qtd = parseInt($("mov-qtd").value, 10);
+        var obs = $("mov-obs").value.trim();
+        if (!pid) { toast("Cadastre um produto primeiro."); return; }
+        if (isNaN(qtd) || (tipo !== "ajuste" && qtd <= 0) || (tipo === "ajuste" && qtd < 0)) { toast("Informe uma quantidade válida."); return; }
+        var batch = db.batch();
+        if (tipo === "entrada") {
+          ajustarEstoque(batch, pid, para, qtd);
+          registrarMov(batch, { tipo:"entrada", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
+        } else if (tipo === "transferencia" || tipo === "devolucao") {
+          if (de === para) { toast("Origem e destino precisam ser diferentes."); return; }
+          if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
+          ajustarEstoque(batch, pid, de, -qtd);
+          ajustarEstoque(batch, pid, para, qtd);
+          registrarMov(batch, { tipo:tipo, produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
+        } else if (tipo === "perda") {
+          if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
+          ajustarEstoque(batch, pid, de, -qtd);
+          registrarMov(batch, { tipo:"perda", produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), qtd:qtd, obs:obs });
+        } else if (tipo === "ajuste") {
+          ajustarEstoque(batch, pid, para, 0, qtd);
+          registrarMov(batch, { tipo:"ajuste", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
+        }
+        batch.commit().then(function(){
+          $("mov-qtd").value = ""; $("mov-obs").value = "";
+          toast("Movimentação registrada.");
+        }).catch(function(){ toast("Erro ao registrar. Tente de novo."); });
+      });
+
+      /* ================= Ações: produtos ================= */
+      $("form-prod").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var id = $("p-id").value;
+        var dados = {
+          nome: $("p-nome").value.trim(),
+          preco: numSimples($("p-preco").value),
+          custo: numSimples($("p-custo").value),
+          estoqueMinimo: parseInt($("p-min").value, 10) || 0,
+          ativo: true
+        };
+        if (!dados.nome) { toast("Informe o nome do produto."); return; }
+        var prom = id ? db.collection("produtos").doc(id).set(dados, { merge:true })
+                       : db.collection("produtos").add(dados);
+        prom.then(function(){
+          $("form-prod").reset(); $("p-id").value = "";
+          $("btn-prod-salvar").textContent = "Adicionar produto";
+          $("btn-prod-cancelar").classList.add("hidden");
+          toast("Produto salvo.");
+        }).catch(function(){ toast("Erro ao salvar o produto."); });
+      });
+      $("btn-prod-cancelar").addEventListener("click", function(){
+        $("form-prod").reset(); $("p-id").value = "";
+        $("btn-prod-salvar").textContent = "Adicionar produto";
+        $("btn-prod-cancelar").classList.add("hidden");
+      });
+
+      /* ================= Ações: clientes ================= */
+      $("form-cliente").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var id = $("cl-id").value;
+        var dados = {
+          nome: $("cl-nome").value.trim(),
+          telefone: $("cl-tel").value.trim(),
+          responsavel: $("cl-resp").value.trim(),
+          endereco: $("cl-end").value.trim(),
+          freezer: $("cl-freezer").checked,
+          observacoes: $("cl-obs").value.trim(),
+          ativo: true
+        };
+        if (!dados.nome) { toast("Informe o nome do cliente."); return; }
+        var prom = id ? db.collection("clientes").doc(id).set(dados, { merge:true })
+                      : db.collection("clientes").add(dados);
+        prom.then(function(){
+          $("form-cliente").reset(); $("cl-id").value = "";
+          $("cl-form-title").textContent = "Novo cliente";
+          $("btn-cliente-salvar").textContent = "Salvar cliente";
+          $("btn-cliente-cancelar").classList.add("hidden");
+          toast("Cliente salvo.");
+        }).catch(function(){ toast("Erro ao salvar o cliente."); });
+      });
+      $("btn-cliente-cancelar").addEventListener("click", function(){
+        $("form-cliente").reset(); $("cl-id").value = "";
+        $("cl-form-title").textContent = "Novo cliente";
+        $("btn-cliente-salvar").textContent = "Salvar cliente";
+        $("btn-cliente-cancelar").classList.add("hidden");
+      });
+
+      /* ================= Ações: vendas ================= */
+      $("form-venda").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var cid = $("v-cliente").value;
+        var localId = $("v-local").value;
+        var pid = $("v-produto").value;
+        var qtd = parseInt($("v-qtd").value, 10);
+        var preco = numSimples($("v-preco").value);
+        var forma = $("v-forma").value;
+        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade da venda."); return; }
+        if (qtdEm(pid, localId) < qtd) {
+          toast("Estoque insuficiente em " + nomeLocal(localId) + ": tem " + qtdEm(pid, localId) + " pacotes de " + nomeProduto(pid) + ".");
+          return;
+        }
+        var cliente = S.clientes.find(function(x){ return x.id === cid; });
+        var total = Math.round(qtd * preco * 100) / 100;
+        var hoje = hojeISO();
+        var batch = db.batch();
+        var vendaRef = db.collection("vendas").doc();
+        var contaRef = db.collection("contas").doc();
+        batch.set(vendaRef, {
+          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          localId: localId, localNome: nomeLocal(localId),
+          produtoId: pid, produtoNome: nomeProduto(pid),
+          qtd: qtd, precoUnit: preco, total: total,
+          forma: forma, data: hoje, contaId: contaRef.id,
+          criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        batch.set(contaRef, {
+          tipo: "receber",
+          descricao: "Venda: " + nomeProduto(pid) + " · " + qtd + " un. · " + (cliente ? cliente.nome : ""),
+          categoria: "Vendas", valor: total,
+          vencimento: forma === "vista" ? hoje : ($("v-venc").value || somarDias(hoje, 7)),
+          status: forma === "vista" ? "pago" : "pendente",
+          dataPagamento: forma === "vista" ? hoje : "",
+          clienteId: cid, vendaId: vendaRef.id, origem: "venda"
+        });
+        ajustarEstoque(batch, pid, localId, -qtd);
+        registrarMov(batch, { tipo:"venda", produtoId:pid, produtoNome:nomeProduto(pid), deId:localId, deNome:nomeLocal(localId), qtd:qtd, obs:"Venda para " + (cliente ? cliente.nome : "") });
+        batch.commit().then(function(){
+          $("v-qtd").value = ""; atualizarTotalVenda();
+          toast("Venda registrada: " + fmtBRL(total) + (forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
+        }).catch(function(){ toast("Erro ao registrar a venda. Tente de novo."); });
+      });
+
+      function cancelarVenda(v){
+        confirmar("Cancelar esta venda?", "O estoque volta para " + v.localNome + " e a conta a receber ligada a ela é excluída (se ainda estiver em aberto).", "Cancelar venda", function(){
+          var batch = db.batch();
+          batch.delete(db.collection("vendas").doc(v.id));
+          ajustarEstoque(batch, v.produtoId, v.localId, v.qtd);
+          registrarMov(batch, { tipo:"cancelamento", produtoId:v.produtoId, produtoNome:v.produtoNome, paraId:v.localId, paraNome:v.localNome, qtd:v.qtd, obs:"Venda cancelada" });
+          batch.commit().then(function(){
+            if (v.contaId) {
+              return db.collection("contas").doc(v.contaId).get().then(function(snap){
+                if (snap.exists && snap.data().status !== "pago") return snap.ref.delete();
+                if (snap.exists) toast("Venda cancelada. A conta já estava recebida — ajuste no Financeiro se precisar.");
+                return null;
+              });
+            }
+          }).then(function(){ toast("Venda cancelada e estoque devolvido."); })
+            .catch(function(){ toast("Erro ao cancelar. Tente de novo."); });
+        });
+      }
+
+      /* ================= Ações: contas ================= */
+      $("form-conta").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        var dados = {
+          tipo: $("c-tipo").value,
+          descricao: $("c-desc").value.trim(),
+          valor: numSimples($("c-valor").value),
+          vencimento: $("c-venc").value || hojeISO(),
+          categoria: $("c-cat").value.trim(),
+          status: "pendente", dataPagamento: "", origem: "manual", clienteId: ""
+        };
+        if (!dados.descricao || dados.valor <= 0) { toast("Preencha a descrição e um valor maior que zero."); return; }
+        db.collection("contas").add(dados).then(function(){
+          $("c-desc").value = ""; $("c-valor").value = ""; $("c-cat").value = "";
+          toast("Conta lançada.");
+        }).catch(function(){ toast("Erro ao lançar a conta."); });
+      });
+
+      /* ================= Cliques delegados ================= */
+      document.addEventListener("click", function(ev){
+        var t = ev.target;
+        function alvo(attr){ return t.closest ? t.closest("[" + attr + "]") : null; }
+        var ep = alvo("data-editar-produto");
+        if (ep) {
+          var p = S.produtos.find(function(x){ return x.id === ep.getAttribute("data-editar-produto"); });
+          if (p) {
+            $("p-id").value = p.id; $("p-nome").value = p.nome || "";
+            $("p-preco").value = p.preco != null ? String(p.preco) : "";
+            $("p-custo").value = p.custo != null ? String(p.custo) : "";
+            $("p-min").value = p.estoqueMinimo != null ? String(p.estoqueMinimo) : "";
+            $("btn-prod-salvar").textContent = "Salvar alterações";
+            $("btn-prod-cancelar").classList.remove("hidden");
+            irPara("estoque");
+            $("p-nome").focus();
+          }
+          return;
+        }
+        var ec = alvo("data-editar-cliente");
+        if (ec) {
+          var c = S.clientes.find(function(x){ return x.id === ec.getAttribute("data-editar-cliente"); });
+          if (c) {
+            $("cl-id").value = c.id; $("cl-nome").value = c.nome || "";
+            $("cl-tel").value = c.telefone || ""; $("cl-resp").value = c.responsavel || "";
+            $("cl-end").value = c.endereco || ""; $("cl-freezer").checked = !!c.freezer;
+            $("cl-obs").value = c.observacoes || "";
+            $("cl-form-title").textContent = "Editar cliente";
+            $("btn-cliente-salvar").textContent = "Salvar alterações";
+            $("btn-cliente-cancelar").classList.remove("hidden");
+            irPara("clientes");
+            $("cl-nome").focus();
+          }
+          return;
+        }
+        var cv = alvo("data-cancelar-venda");
+        if (cv) {
+          var v = S.vendas.find(function(x){ return x.id === cv.getAttribute("data-cancelar-venda"); });
+          if (v) cancelarVenda(v);
+          return;
+        }
+        var pc = alvo("data-pagar-conta");
+        if (pc) {
+          db.collection("contas").doc(pc.getAttribute("data-pagar-conta")).set({ status:"pago", dataPagamento:hojeISO() }, { merge:true })
+            .then(function(){ toast("Conta marcada como paga/recebida."); }).catch(function(){ toast("Erro. Tente de novo."); });
+          return;
+        }
+        var rc = alvo("data-reabrir-conta");
+        if (rc) {
+          db.collection("contas").doc(rc.getAttribute("data-reabrir-conta")).set({ status:"pendente", dataPagamento:"" }, { merge:true })
+            .then(function(){ toast("Conta reaberta."); }).catch(function(){ toast("Erro. Tente de novo."); });
+          return;
+        }
+        var xc = alvo("data-excluir-conta");
+        if (xc) {
+          var conta = S.contas.find(function(x){ return x.id === xc.getAttribute("data-excluir-conta"); });
+          confirmar("Excluir esta conta?", (conta ? conta.descricao + " · " + fmtBRL(conta.valor) : "") + " Esta exclusão não desfaz vendas já registradas.", "Excluir conta", function(){
+            db.collection("contas").doc(xc.getAttribute("data-excluir-conta")).delete()
+              .then(function(){ toast("Conta excluída."); }).catch(function(){ toast("Erro. Tente de novo."); });
+          });
+          return;
+        }
+      });
+
+      /* estado inicial do formulário de venda */
+      $("wrap-v-venc").classList.remove("hidden");
+    })();
+    </script>
+  </body>
+</html>
