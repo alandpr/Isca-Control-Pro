@@ -575,14 +575,14 @@
             <div id="pin-erro" class="form-error hidden"></div>
             <form id="form-pin">
               <div class="field">
-                <label for="pin-input" id="pin-label">PIN do administrador</label>
+                <label for="pin-input" id="pin-label">Primeiro uso: crie o PIN do administrador (Alan)</label>
                 <input class="input" id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN de 4 a 8 dígitos" />
               </div>
-              <div class="field hidden" id="wrap-pin2">
+              <div class="field" id="wrap-pin2">
                 <label for="pin-input2">Repita o PIN</label>
                 <input class="input" id="pin-input2" type="password" inputmode="numeric" autocomplete="off" placeholder="Repita o PIN" />
               </div>
-              <button class="btn block" type="submit" id="btn-pin">Desbloquear área do administrador</button>
+              <button class="btn block" type="submit" id="btn-pin">Criar PIN e desbloquear</button>
             </form>
           </div>
 
@@ -699,6 +699,9 @@
         loginMode: "entrar",
         loginRole: "dono",     // quem está entrando na tela de login: "dono" ou "admin"
         saiuSemPermissao: false,
+        configErro: false,     // leitura do doc config/acesso falhou (rede/permissão)
+        pinFormForcado: false, // mostrar o formulário de PIN mesmo já sendo admin (criar/trocar)
+        listenerGen: 0,
         unsubs: [],
         seedTentado: false
       };
@@ -921,11 +924,10 @@
         S.unsubs = [];
       }
 
-      function iniciarListeners(){
-        limparListeners();
-        S.configLoaded = false;
+      function ouvirConfig(gen, tentativa){
         var cfgRef = db.collection("config").doc("acesso");
         S.unsubs.push(cfgRef.onSnapshot(function(snap){
+          if (gen !== S.listenerGen) return;
           if (snap.exists) { S.config = snap.data(); }
           else {
             S.config = { bloqueado:false, motivoBloqueio:"", ultimoPagamento:"", proximoVencimento:"",
@@ -933,10 +935,30 @@
             cfgRef.set(S.config, { merge:true }).catch(function(){});
           }
           if (papelUsuario() === "admin") S.admin = true;
+          S.configErro = false;
           S.configLoaded = true;
           semearProdutos();
           decidirTela();
-        }, function(){ S.configLoaded = true; decidirTela(); }));
+        }, function(){
+          if (gen !== S.listenerGen) return;
+          // Sem o doc de acesso o app não sabe papel, mensalidade nem se já há PIN:
+          // tenta ouvir de novo antes de abrir a tela com dados faltando.
+          if (tentativa < 3) {
+            setTimeout(function(){ if (gen === S.listenerGen && S.user) ouvirConfig(gen, tentativa + 1); }, 2500);
+          } else {
+            S.configErro = true;
+            S.configLoaded = true;
+            decidirTela();
+          }
+        }));
+      }
+
+      function iniciarListeners(){
+        limparListeners();
+        S.configLoaded = false;
+        S.configErro = false;
+        var gen = ++S.listenerGen;
+        ouvirConfig(gen, 0);
 
         S.unsubs.push(db.collection("produtos").orderBy("nome").onSnapshot(function(snap){
           S.produtos = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
@@ -987,7 +1009,7 @@
           S.user = user || null;
           S.admin = false;
           if (user) { S.saiuSemPermissao = false; iniciarListeners(); }
-          else { limparListeners(); S.configLoaded = false; S.config = null; decidirTela(); }
+          else { limparListeners(); S.listenerGen++; S.configLoaded = false; S.configErro = false; S.pinFormForcado = false; S.config = null; decidirTela(); }
         });
       } else {
         decidirTela();
@@ -1306,7 +1328,7 @@
       /* ================= Acesso ================= */
       function atualizarAcesso(){ renderAcesso(); }
       function renderAcesso(){
-        var c = S.config; if (!c) return;
+        var c = S.config || {};
         var m = c.mensalidade || {};
         var vencida = mensalidadeVencida();
         $("ac-status").innerHTML = c.bloqueado
@@ -1318,13 +1340,16 @@
         $("ac-proximo").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
         $("ac-email").textContent = c.ownerEmail || "Ainda não criada";
         $("ac-admin-email").textContent = c.adminEmail || "Ainda não criada";
-        $("ac-aviso").innerHTML = c.bloqueado
+        $("ac-aviso").innerHTML = (S.configErro && !S.config)
+          ? '<div class="form-error" style="margin-top:12px">Não foi possível carregar as informações de acesso agora. Verifique a conexão com a internet e recarregue a página. Para criar o PIN, o app confirma os dados antes de salvar.</div>'
+          : c.bloqueado
           ? '<div class="form-error" style="margin-top:12px">Acesso bloqueado: ' + esc(c.motivoBloqueio || "mensalidade em aberto") + '. Nenhum dado foi apagado.</div>'
           : (vencida ? '<div class="form-error" style="margin-top:12px;background:var(--warn-soft);color:var(--warn)">Mensalidade vencida em ' + fmtData(c.proximoVencimento) + '. O acesso continua liberado até o administrador bloquear manualmente.</div>' : '');
         var papel = papelUsuario();
         if (papel === "admin") S.admin = true;
         $("conta-email").textContent = "Conectado como " + (S.user ? S.user.email : "") +
-          (papel === "admin" ? " · Administrador (Alan) — acesso completo a todas as abas e à administração." : " · Conta do dono.") +
+          (papel === "admin" ? " · Administrador (Alan) — acesso completo a todas as abas e à administração."
+            : papel === "dono" ? " · Conta do dono." : "") +
           " A sessão fica salva neste aparelho.";
         $("btn-fechar-admin").style.display = papel === "admin" ? "none" : "";
 
@@ -1332,7 +1357,8 @@
         $("pin-label").textContent = temPin ? "PIN do administrador" : "Primeiro uso: crie o PIN do administrador (Alan)";
         $("wrap-pin2").classList.toggle("hidden", temPin);
         $("btn-pin").textContent = temPin ? "Desbloquear área do administrador" : "Criar PIN e desbloquear";
-        $("card-pin").classList.toggle("hidden", S.admin);
+        $("card-pin").classList.toggle("hidden", S.admin && !S.pinFormForcado);
+        $("btn-trocar-pin").textContent = temPin ? "Trocar PIN do administrador" : "Criar PIN do administrador";
         $("card-admin").classList.toggle("hidden", !S.admin);
         if (S.admin) {
           if (document.activeElement !== $("m-valor")) $("m-valor").value = m.valor ? String(m.valor) : "";
@@ -1381,25 +1407,62 @@
         });
       });
 
-      $("form-pin").addEventListener("submit", function(ev){
-        ev.preventDefault();
+      function processarPin(){
         var c = S.config || {};
         var erro = $("pin-erro");
         var pin = $("pin-input").value.trim();
         if (!c.pinHash) {
           var pin2 = $("pin-input2").value.trim();
           if (!/^\d{4,8}$/.test(pin)) { erro.textContent = "O PIN precisa ter de 4 a 8 números."; erro.classList.remove("hidden"); return; }
+          if (!pin2) {
+            // O segundo campo pode não ter aparecido (dados ainda carregando):
+            // mostra os dois campos e pede a repetição, em vez de acusar divergência.
+            renderAcesso();
+            erro.textContent = "Falta repetir o PIN: digite o mesmo PIN no segundo campo e toque de novo em “Criar PIN e desbloquear”.";
+            erro.classList.remove("hidden");
+            $("pin-input2").focus();
+            return;
+          }
           if (pin !== pin2) { erro.textContent = "Os PINs não conferem. Digite o mesmo PIN nos dois campos."; erro.classList.remove("hidden"); return; }
           sha256(pin).then(function(h){
             db.collection("config").doc("acesso").set({ pinHash:h }, { merge:true }).then(function(){
-              S.admin = true; $("pin-input").value = ""; $("pin-input2").value = "";
+              S.admin = true; S.pinFormForcado = false;
+              if (S.config) S.config.pinHash = h;
+              $("pin-input").value = ""; $("pin-input2").value = "";
               erro.classList.add("hidden"); renderTudo(); toast("PIN do administrador criado.");
+            }).catch(function(){
+              erro.textContent = "Não foi possível salvar o PIN. Verifique a conexão com a internet e tente de novo.";
+              erro.classList.remove("hidden");
             });
           });
           return;
         }
         tentarPin(pin, erro, function(){
+          S.pinFormForcado = false;
           $("pin-input").value = ""; erro.classList.add("hidden"); renderTudo(); toast("Área do administrador desbloqueada.");
+        });
+      }
+
+      $("form-pin").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        if (S.config && S.configLoaded && !S.configErro) { processarPin(); return; }
+        // Dados de acesso ainda não carregaram: confirma no servidor se já existe
+        // PIN antes de decidir entre criar (dois campos) e desbloquear (um campo),
+        // para nunca cobrar um campo que não está na tela nem sobrescrever um PIN.
+        var erro = $("pin-erro");
+        var btn = $("btn-pin");
+        btn.disabled = true;
+        db.collection("config").doc("acesso").get({ source:"server" }).then(function(snap){
+          btn.disabled = false;
+          if (snap.exists) { S.config = snap.data(); S.configErro = false; S.configLoaded = true; }
+          if (papelUsuario() === "admin" && !(S.config && S.config.pinHash)) S.pinFormForcado = true;
+          renderAcesso();
+          processarPin();
+        }).catch(function(){
+          btn.disabled = false;
+          $("wrap-pin2").classList.remove("hidden");
+          erro.textContent = "Não consegui confirmar os dados de acesso agora. Verifique a conexão com a internet, recarregue a página e tente de novo.";
+          erro.classList.remove("hidden");
         });
       });
 
@@ -1441,14 +1504,24 @@
       });
 
       $("btn-trocar-pin").addEventListener("click", function(){
+        if (!S.config || !S.config.pinHash) {
+          S.pinFormForcado = true;
+          renderTudo(); irPara("acesso");
+          toast("Defina o PIN no formulário da Área do administrador, logo acima.");
+          $("pin-input").focus();
+          return;
+        }
         confirmar("Trocar o PIN do administrador?", "O PIN atual deixa de valer e você define um novo em seguida, aqui na aba Acesso.", "Trocar PIN", function(){
           db.collection("config").doc("acesso").set({ pinHash:"" }, { merge:true }).then(function(){
-            S.admin = false; if (S.config) S.config.pinHash = "";
-            renderTudo(); irPara("acesso"); toast("Defina o novo PIN no formulário acima.");
-          });
+            if (papelUsuario() !== "admin") S.admin = false;
+            if (S.config) S.config.pinHash = "";
+            S.pinFormForcado = true;
+            renderTudo(); irPara("acesso"); toast("Defina o novo PIN no formulário da Área do administrador, logo acima.");
+            $("pin-input").focus();
+          }).catch(function(){ toast("Erro ao trocar o PIN. Tente de novo."); });
         });
       });
-      $("btn-fechar-admin").addEventListener("click", function(){ S.admin = false; renderTudo(); });
+      $("btn-fechar-admin").addEventListener("click", function(){ S.admin = false; S.pinFormForcado = false; renderTudo(); });
       $("btn-sair").addEventListener("click", function(){ auth.signOut(); });
 
       /* ================= Ações: estoque ================= */
