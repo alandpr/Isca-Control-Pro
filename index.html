@@ -213,6 +213,11 @@
           <h1>Pirarara Fishing<small>Sistema de iscas · estoque, vendas e financeiro</small></h1>
         </div>
         <p class="gate-sub" id="login-sub">Entre com o e-mail e a senha do dono para abrir o sistema.</p>
+        <p class="mini" style="margin:0 0 6px;font-weight:600;color:var(--ink2)">Quem está entrando?</p>
+        <div class="seg" role="tablist" aria-label="Dono ou administrador">
+          <button type="button" id="seg-role-dono" class="on">Dono</button>
+          <button type="button" id="seg-role-admin">Administrador (Alan)</button>
+        </div>
         <div class="seg" role="tablist" aria-label="Entrar ou primeiro acesso">
           <button type="button" id="seg-entrar" class="on">Entrar</button>
           <button type="button" id="seg-criar">Primeiro acesso</button>
@@ -221,7 +226,7 @@
         <div id="login-ok" class="form-ok hidden"></div>
         <form id="form-login" autocomplete="on">
           <div class="field">
-            <label for="li-email">E-mail do dono</label>
+            <label for="li-email" id="li-email-label">E-mail do dono</label>
             <input class="input" id="li-email" type="email" inputmode="email" autocomplete="username" placeholder="ex.: dono@empresa.com.br" required />
           </div>
           <div class="field">
@@ -264,6 +269,7 @@
           </div>
           <button class="btn block" type="submit">Entrar como administrador</button>
         </form>
+        <p class="hint" style="text-align:center;margin-top:10px">O Alan também pode sair desta conta e entrar com o login de administrador dele (e-mail e senha), com acesso completo a todo o sistema.</p>
         <div style="text-align:center; margin-top:6px">
           <button type="button" class="linkbtn" id="btn-sair-bloqueado">Sair da conta</button>
         </div>
@@ -551,12 +557,13 @@
             <div class="kv"><span>Último pagamento</span><b id="ac-ultimo">—</b></div>
             <div class="kv"><span>Próximo vencimento</span><b id="ac-proximo">—</b></div>
             <div class="kv"><span>Conta do dono</span><b id="ac-email">—</b></div>
+            <div class="kv"><span>Conta do administrador</span><b id="ac-admin-email">—</b></div>
             <div id="ac-aviso"></div>
           </div>
 
           <div class="card" id="card-pin">
             <h3>Área do administrador</h3>
-            <p class="mini" style="margin-bottom:12px">Só o Alan (administrador) mexe na mensalidade, no bloqueio e na liberação. Digite o PIN do administrador para abrir esta área.</p>
+            <p class="mini" style="margin-bottom:12px">Só o Alan (administrador) mexe na mensalidade, no bloqueio e na liberação. Quem entra com o login de administrador já abre esta área direto, com acesso completo ao sistema; o PIN continua valendo como alternativa rápida quando o aparelho já está na conta do dono.</p>
             <div id="pin-erro" class="form-error hidden"></div>
             <form id="form-pin">
               <div class="field">
@@ -679,9 +686,11 @@
         vendas: [],
         contas: [],
         movs: [],
-        admin: false,          // PIN do administrador desbloqueado (só nesta sessão)
+        admin: false,          // área do administrador desbloqueada (login de admin ou PIN, só nesta sessão)
         tab: "painel",
         loginMode: "entrar",
+        loginRole: "dono",     // quem está entrando na tela de login: "dono" ou "admin"
+        saiuSemPermissao: false,
         unsubs: [],
         seedTentado: false
       };
@@ -744,6 +753,14 @@
         });
       }
 
+      function papelUsuario(){
+        if (!S.user || !S.config) return null;
+        if (S.config.adminUid && S.user.uid === S.config.adminUid) return "admin";
+        if (S.config.ownerUid && S.user.uid === S.config.ownerUid) return "dono";
+        if (S.config.ownerUid && S.config.adminUid) return "nenhum";
+        return "dono";
+      }
+
       function decidirTela(){
         if (!fbOk) {
           mostrarTela("tela-login");
@@ -754,6 +771,13 @@
         }
         if (!S.user) { mostrarTela("tela-login"); return; }
         if (!S.configLoaded) { mostrarTela("tela-loading"); return; }
+        if (papelUsuario() === "admin") S.admin = true;
+        if (papelUsuario() === "nenhum") {
+          mostrarTela("tela-login");
+          loginErro("Esta conta não é a do dono nem a do administrador deste sistema. Entre com uma das duas contas cadastradas.");
+          if (!S.saiuSemPermissao) { S.saiuSemPermissao = true; if (auth) auth.signOut(); }
+          return;
+        }
         var bloqueado = S.config && S.config.bloqueado === true;
         if (bloqueado && !S.admin) {
           preencherBloqueado();
@@ -773,6 +797,26 @@
       }
 
       /* ================= Login ================= */
+      function atualizarLoginTextos(){
+        var criar = S.loginMode === "criar";
+        var admin = S.loginRole === "admin";
+        $("li-email-label").textContent = admin ? "E-mail do administrador" : "E-mail do dono";
+        $("li-senha-label").textContent = criar ? "Crie sua senha" : "Senha";
+        $("li-senha").setAttribute("autocomplete", criar ? "new-password" : "current-password");
+        $("btn-login").textContent = criar
+          ? (admin ? "Criar conta de administrador e entrar" : "Criar minha conta e entrar")
+          : (admin ? "Entrar como administrador" : "Entrar no sistema");
+        $("login-sub").textContent = criar
+          ? (admin
+              ? "Primeiro acesso do administrador: o Alan cria aqui a senha da conta dele, separada da conta do dono."
+              : "Primeiro acesso: o dono cria aqui a própria senha da conta.")
+          : (admin
+              ? "Entre com o e-mail e a senha do administrador (Alan). O acesso é completo: todas as abas, todos os dados e a área de administração."
+              : "Entre com o e-mail e a senha do dono para abrir o sistema.");
+        $("criar-hint").textContent = admin
+          ? "Primeiro acesso do administrador: o Alan cria aqui a própria senha dele. É uma conta separada da do dono — criar a sua não ocupa nem bloqueia a conta dele, e a dele não bloqueia a sua. Quem entra como administrador tem acesso completo a todo o sistema. Use pelo menos 6 caracteres."
+          : "No primeiro acesso, o dono cria a própria senha aqui. Ela fica guardada no Firebase, com segurança — ninguém precisa mandar senha para ninguém. Use pelo menos 6 caracteres.";
+      }
       function setLoginMode(mode){
         S.loginMode = mode;
         $("seg-entrar").classList.toggle("on", mode === "entrar");
@@ -780,17 +824,22 @@
         $("wrap-senha2").classList.toggle("hidden", mode !== "criar");
         $("criar-hint").classList.toggle("hidden", mode !== "criar");
         $("btn-esqueci").style.display = mode === "criar" ? "none" : "";
-        $("li-senha-label").textContent = mode === "criar" ? "Crie sua senha" : "Senha";
-        $("li-senha").setAttribute("autocomplete", mode === "criar" ? "new-password" : "current-password");
-        $("btn-login").textContent = mode === "criar" ? "Criar minha conta e entrar" : "Entrar no sistema";
-        $("login-sub").textContent = mode === "criar"
-          ? "Primeiro acesso: o dono cria aqui a própria senha da conta."
-          : "Entre com o e-mail e a senha do dono para abrir o sistema.";
+        atualizarLoginTextos();
+        $("login-erro").classList.add("hidden");
+        $("login-ok").classList.add("hidden");
+      }
+      function setLoginRole(role){
+        S.loginRole = role;
+        $("seg-role-dono").classList.toggle("on", role === "dono");
+        $("seg-role-admin").classList.toggle("on", role === "admin");
+        atualizarLoginTextos();
         $("login-erro").classList.add("hidden");
         $("login-ok").classList.add("hidden");
       }
       $("seg-entrar").addEventListener("click", function(){ setLoginMode("entrar"); });
       $("seg-criar").addEventListener("click", function(){ setLoginMode("criar"); });
+      $("seg-role-dono").addEventListener("click", function(){ setLoginRole("dono"); });
+      $("seg-role-admin").addEventListener("click", function(){ setLoginRole("admin"); });
 
       function loginErro(msg){
         var e = $("login-erro"); e.textContent = msg; e.classList.remove("hidden");
@@ -813,9 +862,22 @@
           var senha2 = $("li-senha2").value;
           if (senha.length < 6) { btn.disabled = false; loginErro("A senha precisa de pelo menos 6 caracteres."); return; }
           if (senha !== senha2) { btn.disabled = false; loginErro("As senhas não conferem. Digite a mesma senha nos dois campos."); return; }
+          var ehAdmin = S.loginRole === "admin";
           auth.createUserWithEmailAndPassword(email, senha).then(function(cred){
             return db.collection("config").doc("acesso").get().then(function(snap){
               var cfg = snap.exists ? snap.data() : {};
+              if (ehAdmin) {
+                if (cfg.adminUid && cfg.adminUid !== cred.user.uid) {
+                  return cred.user.delete().then(function(){
+                    btn.disabled = false;
+                    loginErro("Já existe uma conta de administrador cadastrada neste sistema. Use a aba “Entrar” como administrador. Se esqueceu a senha, toque em “Esqueci minha senha”.");
+                    if (auth.currentUser) auth.signOut();
+                  });
+                }
+                return db.collection("config").doc("acesso").set({
+                  adminUid: cred.user.uid, adminEmail: email
+                }, { merge: true }).then(function(){ btn.disabled = false; });
+              }
               if (cfg.ownerUid && cfg.ownerUid !== cred.user.uid) {
                 return cred.user.delete().then(function(){
                   btn.disabled = false;
@@ -859,9 +921,10 @@
           if (snap.exists) { S.config = snap.data(); }
           else {
             S.config = { bloqueado:false, motivoBloqueio:"", ultimoPagamento:"", proximoVencimento:"",
-              mensalidade:{ valor:0, diaVencimento:10 }, ownerUid: S.user.uid, ownerEmail: S.user.email };
+              mensalidade:{ valor:0, diaVencimento:10 } };
             cfgRef.set(S.config, { merge:true }).catch(function(){});
           }
+          if (papelUsuario() === "admin") S.admin = true;
           S.configLoaded = true;
           semearProdutos();
           decidirTela();
@@ -915,7 +978,7 @@
         auth.onAuthStateChanged(function(user){
           S.user = user || null;
           S.admin = false;
-          if (user) { iniciarListeners(); }
+          if (user) { S.saiuSemPermissao = false; iniciarListeners(); }
           else { limparListeners(); S.configLoaded = false; S.config = null; decidirTela(); }
         });
       } else {
@@ -978,11 +1041,14 @@
       }
 
       function renderCabecalho(){
-        $("head-who").textContent = S.user ? (S.user.email || "") : "";
+        var ehAdminConta = papelUsuario() === "admin";
+        $("head-who").textContent = S.user ? ((S.user.email || "") + (ehAdminConta ? " · administrador" : "")) : "";
         var alertEl = $("head-alert");
         if (S.config && S.config.bloqueado) {
           alertEl.className = "alertbar red";
-          alertEl.textContent = "Acesso bloqueado pelo administrador — você entrou com o PIN para administrar. Libere na aba Acesso.";
+          alertEl.textContent = ehAdminConta
+            ? "O acesso do dono está bloqueado — você entrou como administrador (Alan), com acesso completo a tudo. Para liberar o dono, use a aba Acesso."
+            : "Acesso bloqueado pelo administrador — você entrou com o PIN para administrar. Libere na aba Acesso.";
         } else if (mensalidadeVencida()) {
           alertEl.className = "alertbar red";
           alertEl.textContent = "Mensalidade vencida em " + fmtData(S.config.proximoVencimento) + ". O bloqueio é manual, feito pelo administrador na aba Acesso.";
@@ -1242,11 +1308,17 @@
         $("ac-dia").textContent = m.diaVencimento ? ("dia " + m.diaVencimento + " de cada mês") : "—";
         $("ac-ultimo").textContent = c.ultimoPagamento ? fmtData(c.ultimoPagamento) : "Nenhum registrado";
         $("ac-proximo").textContent = c.proximoVencimento ? fmtData(c.proximoVencimento) : "—";
-        $("ac-email").textContent = c.ownerEmail || (S.user ? S.user.email : "—");
+        $("ac-email").textContent = c.ownerEmail || "Ainda não criada";
+        $("ac-admin-email").textContent = c.adminEmail || "Ainda não criada";
         $("ac-aviso").innerHTML = c.bloqueado
           ? '<div class="form-error" style="margin-top:12px">Acesso bloqueado: ' + esc(c.motivoBloqueio || "mensalidade em aberto") + '. Nenhum dado foi apagado.</div>'
           : (vencida ? '<div class="form-error" style="margin-top:12px;background:var(--warn-soft);color:var(--warn)">Mensalidade vencida em ' + fmtData(c.proximoVencimento) + '. O acesso continua liberado até o administrador bloquear manualmente.</div>' : '');
-        $("conta-email").textContent = "Conectado como " + (S.user ? S.user.email : "") + ". A sessão fica salva neste aparelho.";
+        var papel = papelUsuario();
+        if (papel === "admin") S.admin = true;
+        $("conta-email").textContent = "Conectado como " + (S.user ? S.user.email : "") +
+          (papel === "admin" ? " · Administrador (Alan) — acesso completo a todas as abas e à administração." : " · Conta do dono.") +
+          " A sessão fica salva neste aparelho.";
+        $("btn-fechar-admin").style.display = papel === "admin" ? "none" : "";
 
         var temPin = !!c.pinHash;
         $("pin-label").textContent = temPin ? "PIN do administrador" : "Primeiro uso: crie o PIN do administrador (Alan)";
