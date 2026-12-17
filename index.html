@@ -225,10 +225,6 @@
           <button type="button" id="seg-role-dono" class="on">Dono</button>
           <button type="button" id="seg-role-admin">Administrador (Alan)</button>
         </div>
-        <div class="seg" role="tablist" aria-label="Entrar ou primeiro acesso">
-          <button type="button" id="seg-entrar" class="on">Entrar</button>
-          <button type="button" id="seg-criar">Primeiro acesso</button>
-        </div>
         <div id="login-erro" class="form-error hidden"></div>
         <div id="login-ok" class="form-ok hidden"></div>
         <form id="form-login" autocomplete="on">
@@ -240,11 +236,6 @@
             <label for="li-senha" id="li-senha-label">Senha</label>
             <input class="input" id="li-senha" type="password" autocomplete="current-password" placeholder="Sua senha" required />
           </div>
-          <div class="field hidden" id="wrap-senha2">
-            <label for="li-senha2">Repita a senha</label>
-            <input class="input" id="li-senha2" type="password" autocomplete="new-password" placeholder="Repita a senha criada" />
-          </div>
-          <p class="hint hidden" id="criar-hint">No primeiro acesso, o dono cria a própria senha aqui. Ela fica guardada no Firebase, com segurança — ninguém precisa mandar senha para ninguém. Use pelo menos 6 caracteres.</p>
           <button class="btn block" type="submit" id="btn-login">Entrar no sistema</button>
         </form>
         <div style="text-align:center">
@@ -706,7 +697,6 @@
         movs: [],
         admin: false,          // área do administrador desbloqueada (login de admin ou PIN, só nesta sessão)
         tab: "painel",
-        loginMode: "entrar",
         loginRole: "dono",     // quem está entrando na tela de login: "dono" ou "admin"
         saiuSemPermissao: false,
         configErro: false,     // leitura do doc config/acesso falhou (rede/permissão)
@@ -747,10 +737,10 @@
       function erroAuth(code){
         var m = {
           "auth/invalid-email": "E-mail inválido. Confira e tente de novo.",
-          "auth/user-not-found": "Conta não encontrada. Se é o primeiro acesso, toque em “Primeiro acesso” para criar a senha.",
+          "auth/user-not-found": "Conta não encontrada. Confira o e-mail ou fale com o administrador.",
           "auth/wrong-password": "Senha incorreta. Tente de novo.",
-          "auth/invalid-credential": "E-mail ou senha incorretos. Se é o primeiro acesso, toque em “Primeiro acesso”.",
-          "auth/email-already-in-use": "Este e-mail já tem conta. Use a aba “Entrar” com a senha já criada.",
+          "auth/invalid-credential": "E-mail ou senha incorretos. Confira e tente de novo.",
+          "auth/email-already-in-use": "Este e-mail já tem conta. Entre com a senha já criada.",
           "auth/weak-password": "Senha muito fraca. Use pelo menos 6 caracteres.",
           "auth/too-many-requests": "Muitas tentativas. Aguarde um pouco e tente de novo.",
           "auth/network-request-failed": "Sem conexão com a internet. Verifique e tente de novo.",
@@ -819,35 +809,13 @@
 
       /* ================= Login ================= */
       function atualizarLoginTextos(){
-        var criar = S.loginMode === "criar";
         var admin = S.loginRole === "admin";
         $("li-email-label").textContent = admin ? "E-mail do administrador" : "E-mail do dono";
-        $("li-senha-label").textContent = criar ? "Crie sua senha" : "Senha";
-        $("li-senha").setAttribute("autocomplete", criar ? "new-password" : "current-password");
-        $("btn-login").textContent = criar
-          ? (admin ? "Criar conta de administrador e entrar" : "Criar minha conta e entrar")
-          : (admin ? "Entrar como administrador" : "Entrar no sistema");
-        $("login-sub").textContent = criar
-          ? (admin
-              ? "Primeiro acesso do administrador: o Alan cria aqui a senha da conta dele, separada da conta do dono."
-              : "Primeiro acesso: o dono cria aqui a própria senha da conta.")
-          : (admin
-              ? "Entre com o e-mail e a senha do administrador (Alan). O acesso é completo: todas as abas, todos os dados e a área de administração."
-              : "Entre com o e-mail e a senha do dono para abrir o sistema.");
-        $("criar-hint").textContent = admin
-          ? "Primeiro acesso do administrador: o Alan cria aqui a própria senha dele. É uma conta separada da do dono — criar a sua não ocupa nem bloqueia a conta dele, e a dele não bloqueia a sua. Quem entra como administrador tem acesso completo a todo o sistema. Use pelo menos 6 caracteres."
-          : "No primeiro acesso, o dono cria a própria senha aqui. Ela fica guardada no Firebase, com segurança — ninguém precisa mandar senha para ninguém. Use pelo menos 6 caracteres.";
-      }
-      function setLoginMode(mode){
-        S.loginMode = mode;
-        $("seg-entrar").classList.toggle("on", mode === "entrar");
-        $("seg-criar").classList.toggle("on", mode === "criar");
-        $("wrap-senha2").classList.toggle("hidden", mode !== "criar");
-        $("criar-hint").classList.toggle("hidden", mode !== "criar");
-        $("btn-esqueci").style.display = mode === "criar" ? "none" : "";
-        atualizarLoginTextos();
-        $("login-erro").classList.add("hidden");
-        $("login-ok").classList.add("hidden");
+        $("li-senha-label").textContent = "Senha";
+        $("btn-login").textContent = admin ? "Entrar como administrador" : "Entrar no sistema";
+        $("login-sub").textContent = admin
+          ? "Entre com o e-mail e a senha do administrador (Alan). O acesso é completo: todas as abas, todos os dados e a área de administração."
+          : "Entre com o e-mail e a senha do dono para abrir o sistema.";
       }
       function setLoginRole(role){
         S.loginRole = role;
@@ -857,8 +825,6 @@
         $("login-erro").classList.add("hidden");
         $("login-ok").classList.add("hidden");
       }
-      $("seg-entrar").addEventListener("click", function(){ setLoginMode("entrar"); });
-      $("seg-criar").addEventListener("click", function(){ setLoginMode("criar"); });
       $("seg-role-dono").addEventListener("click", function(){ setLoginRole("dono"); });
       $("seg-role-admin").addEventListener("click", function(){ setLoginRole("admin"); });
 
@@ -879,43 +845,9 @@
         var btn = $("btn-login");
         if (!email || !senha) { loginErro("Preencha o e-mail e a senha."); return; }
         btn.disabled = true;
-        if (S.loginMode === "criar") {
-          var senha2 = $("li-senha2").value;
-          if (senha.length < 6) { btn.disabled = false; loginErro("A senha precisa de pelo menos 6 caracteres."); return; }
-          if (senha !== senha2) { btn.disabled = false; loginErro("As senhas não conferem. Digite a mesma senha nos dois campos."); return; }
-          var ehAdmin = S.loginRole === "admin";
-          auth.createUserWithEmailAndPassword(email, senha).then(function(cred){
-            return db.collection("config").doc("acesso").get().then(function(snap){
-              var cfg = snap.exists ? snap.data() : {};
-              if (ehAdmin) {
-                if (cfg.adminUid && cfg.adminUid !== cred.user.uid) {
-                  return cred.user.delete().then(function(){
-                    btn.disabled = false;
-                    loginErro("Já existe uma conta de administrador cadastrada neste sistema. Use a aba “Entrar” como administrador. Se esqueceu a senha, toque em “Esqueci minha senha”.");
-                    if (auth.currentUser) auth.signOut();
-                  });
-                }
-                return db.collection("config").doc("acesso").set({
-                  adminUid: cred.user.uid, adminEmail: email
-                }, { merge: true }).then(function(){ btn.disabled = false; });
-              }
-              if (cfg.ownerUid && cfg.ownerUid !== cred.user.uid) {
-                return cred.user.delete().then(function(){
-                  btn.disabled = false;
-                  loginErro("Já existe uma conta de dono cadastrada neste sistema. Use a aba “Entrar”. Se a senha foi esquecida, o administrador redefine pelo PIN.");
-                  if (auth.currentUser) auth.signOut();
-                });
-              }
-              return db.collection("config").doc("acesso").set({
-                ownerUid: cred.user.uid, ownerEmail: email
-              }, { merge: true }).then(function(){ btn.disabled = false; });
-            });
-          }).catch(function(err){ btn.disabled = false; loginErro(erroAuth(err.code)); });
-        } else {
-          auth.signInWithEmailAndPassword(email, senha).then(function(){
-            btn.disabled = false;
-          }).catch(function(err){ btn.disabled = false; loginErro(erroAuth(err.code)); });
-        }
+        auth.signInWithEmailAndPassword(email, senha).then(function(){
+          btn.disabled = false;
+        }).catch(function(err){ btn.disabled = false; loginErro(erroAuth(err.code)); });
       });
 
       $("btn-esqueci").addEventListener("click", function(){
