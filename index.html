@@ -198,6 +198,17 @@
       .kv{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-size:15px; }
       .kv:first-of-type{ border-top:0; }
       .kv span{ color:var(--ink2); } .kv b{ text-align:right; }
+      .mes-grupo{ border-top:1px solid var(--line); }
+      .mes-grupo:first-of-type{ border-top:0; }
+      .mes-cab{ width:100%; display:flex; align-items:center; gap:10px; background:none; border:0; font:inherit; cursor:pointer; color:var(--ink); text-align:left; padding:12px 2px; min-height:48px; }
+      .mes-cab .mes-nome{ font-weight:700; text-transform:capitalize; }
+      .mes-cab .mes-resumo{ margin-left:auto; text-align:right; font-weight:700; white-space:nowrap; }
+      .mes-cab .mes-resumo small{ display:block; font-weight:500; color:var(--ink3); font-size:12px; }
+      .mes-cab .mes-seta{ color:var(--ink3); font-weight:700; transition:transform .15s ease; }
+      .mes-cab.aberto .mes-seta{ transform:rotate(90deg); }
+      .mes-itens{ padding-bottom:6px; }
+      .cart-item{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+      .cart-item .grow{ flex:1; min-width:0; }
     </style>
   </head>
   <body>
@@ -308,7 +319,8 @@
             <div id="dash-baixo"></div>
           </div>
           <div class="card">
-            <h3>Últimas vendas</h3>
+            <h3>Vendas por mês</h3>
+            <p class="hint">Mês atual aberto, com o total vendido no mês. Toque num mês anterior para abrir.</p>
             <div id="dash-vendas"></div>
           </div>
         </section>
@@ -355,7 +367,8 @@
             </form>
           </div>
           <div class="card">
-            <h3>Últimas movimentações</h3>
+            <h3>Movimentações por mês</h3>
+            <p class="hint">Mês atual aberto. Toque num mês anterior para ver os lançamentos dele.</p>
             <div id="mov-lista"></div>
           </div>
           <div class="card">
@@ -413,14 +426,18 @@
               </div>
               <div class="row2">
                 <div class="field">
-                  <label for="v-qtd">Quantidade</label>
-                  <input class="input" id="v-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+                  <label for="v-qtd">Quantidade do item</label>
+                  <input class="input" id="v-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" />
                 </div>
                 <div class="field">
                   <label for="v-preco">Preço unitário (R$)</label>
-                  <input class="input" id="v-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                  <input class="input" id="v-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
                 </div>
               </div>
+              <button class="btn soft block" type="button" id="btn-add-item">+ Adicionar este item à venda</button>
+              <p class="hint">Para vender vários produtos numa venda só: escolha o produto, a quantidade e o preço, toque em “Adicionar este item” e repita com o próximo. Se for um produto só, pode registrar direto, sem adicionar.</p>
+              <div id="v-carrinho"></div>
+              <hr class="divider" />
               <div class="field">
                 <label for="v-forma">Pagamento</label>
                 <select class="input" id="v-forma">
@@ -436,7 +453,7 @@
                 <label>Total da venda</label>
                 <div class="qtd" id="v-total">R$ 0,00</div>
               </div>
-              <button class="btn block" type="submit">Registrar venda</button>
+              <button class="btn block" type="submit" id="btn-venda">Registrar venda</button>
             </form>
           </div>
           <div class="card">
@@ -539,7 +556,8 @@
             <div id="contas-pagar"></div>
           </div>
           <div class="card">
-            <h3>Recebidos e pagos (recentes)</h3>
+            <h3>Recebidos e pagos por mês</h3>
+            <p class="hint">Mês atual aberto. Toque num mês anterior para ver os lançamentos dele.</p>
             <div id="contas-pagas"></div>
           </div>
         </section>
@@ -703,7 +721,10 @@
         pinFormForcado: false, // mostrar o formulário de PIN mesmo já sendo admin (criar/trocar)
         listenerGen: 0,
         unsubs: [],
-        seedTentado: false
+        seedTentado: false,
+        carrinhoVenda: [],     // itens da venda em montagem (só nesta tela, nada gravado até registrar)
+        mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
+        salvandoVenda: false
       };
 
       var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
@@ -915,15 +936,15 @@
           S.estoque = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("vendas").orderBy("data","desc").limit(60).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("vendas").orderBy("data","desc").limit(1000).onSnapshot(function(snap){
           S.vendas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(300).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(1000).onSnapshot(function(snap){
           S.contas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("movimentacoes").orderBy("criadoEm","desc").limit(25).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("movimentacoes").orderBy("criadoEm","desc").limit(1000).onSnapshot(function(snap){
           S.movs = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
@@ -1043,6 +1064,45 @@
       }
 
       /* ================= Painel ================= */
+      /* Agrupa lançamentos por mês/ano: mês atual (ou o mais recente) aberto,
+         meses anteriores recolhidos. Só apresentação: nenhum dado é alterado. */
+      function tituloMes(key){
+        if (!/^\d{4}-\d{2}$/.test(key || "")) return "Sem data";
+        var t = nomeMes(key);
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      }
+      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe){
+        if (!itens.length) return "";
+        var grupos = {}, ordem = [];
+        itens.forEach(function(it){
+          var k = mesKey(dataDe(it));
+          if (!/^\d{4}-\d{2}$/.test(k)) k = "sem-data";
+          if (!grupos[k]) { grupos[k] = []; ordem.push(k); }
+          grupos[k].push(it);
+        });
+        ordem.sort(function(a,b){ if (a === "sem-data") return 1; if (b === "sem-data") return -1; return a < b ? 1 : -1; });
+        var atual = mesAtual();
+        return ordem.map(function(k){
+          var chave = listaId + ":" + k;
+          var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
+            ? S.mesesAbertos[chave]
+            : (k === atual || (ordem.indexOf(atual) === -1 && k === ordem[0]));
+          var g = grupos[k];
+          var resumo = resumoDe ? resumoDe(g) : "";
+          var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
+            '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' +
+            '<span class="mes-resumo">' + resumo + '<small>' + g.length + (g.length === 1 ? " lançamento" : " lançamentos") + '</small></span></button>';
+          if (aberto) h += '<div class="mes-itens">' + g.map(linhaDe).join("") + '</div>';
+          return h + '</div>';
+        }).join("");
+      }
+      function itensDaVenda(v){
+        if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
+        // Venda antiga, de um item só, já lançada antes da venda com vários itens.
+        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit }];
+      }
+
       function renderPainel(){
         var mk = mesAtual();
         var recebidas = S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
@@ -1094,7 +1154,18 @@
 
       function linhaVenda(v, comAcoes){
         var forma = v.forma === "vista" ? '<span class="badge ok">à vista</span>' : '<span class="badge soft">a prazo</span>';
-        var h = '<div class="item"><div class="grow"><div class="t">' + esc(v.produtoNome) + ' · ' + v.qtd + ' un.</div>' +
+        var itens = itensDaVenda(v);
+        var titulo, detalheItens = "";
+        if (itens.length > 1) {
+          var qtdTotal = itens.reduce(function(s,i){ return s + (Number(i.qtd) || 0); }, 0);
+          titulo = itens.length + " itens · " + qtdTotal + " un.";
+          detalheItens = '<div class="s">' + itens.map(function(i){
+            return esc(i.produtoNome) + " · " + i.qtd + " un. × " + fmtBRL(i.precoUnit);
+          }).join("<br>") + '</div>';
+        } else {
+          titulo = esc(itens[0].produtoNome) + " · " + itens[0].qtd + " un.";
+        }
+        var h = '<div class="item"><div class="grow"><div class="t">' + titulo + '</div>' + detalheItens +
           '<div class="s">' + esc(v.clienteNome) + ' · saiu de: ' + esc(v.localNome) + ' · ' + fmtData(v.data) + ' ' + forma + '</div></div>' +
           '<div class="val">' + fmtBRL(v.total) + '</div></div>';
         if (comAcoes) {
@@ -1137,7 +1208,7 @@
         ajustarCamposMov();
 
         if (S.movs.length) {
-          $("mov-lista").innerHTML = S.movs.map(function(m){
+          $("mov-lista").innerHTML = listaPorMes("movs", S.movs, function(m){ return m.data; }, function(m){
             var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
             var rota = "";
             if (m.tipo === "entrada") rota = "→ " + esc(m.paraNome || "");
@@ -1147,7 +1218,10 @@
             return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
               '<div class="s">' + rota + ' · ' + fmtData(m.data) + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
               '<div class="val">' + m.qtd + ' <small>pacotes</small></div></div>';
-          }).join("");
+          }, function(g){
+            var pacotes = g.reduce(function(s,m){ return s + (Number(m.qtd) || 0); }, 0);
+            return pacotes + " pacotes";
+          });
         } else {
           $("mov-lista").innerHTML = '<p class="empty">Nenhuma movimentação registrada ainda.</p>';
         }
@@ -1181,8 +1255,11 @@
         atualizarLocalVenda();
         atualizarPrecoVenda(false);
         if (!$("v-venc").value) $("v-venc").value = somarDias(hojeISO(), 7);
+        renderCarrinho();
         if (S.vendas.length) {
-          $("vendas-lista").innerHTML = S.vendas.map(function(v){ return linhaVenda(v, true); }).join("");
+          $("vendas-lista").innerHTML = listaPorMes("vendas", S.vendas, function(v){ return v.data; },
+            function(v){ return linhaVenda(v, true); },
+            function(g){ return fmtBRL(soma(g.map(function(v){ return { valor:v.total }; }))); });
         } else {
           $("vendas-lista").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
         }
@@ -1199,11 +1276,52 @@
         if (p && (forcar || !$("v-preco").value)) $("v-preco").value = p.preco ? String(p.preco) : "";
         atualizarTotalVenda();
       }
-      function atualizarTotalVenda(){
-        var q = numSimples($("v-qtd").value), pr = numSimples($("v-preco").value);
-        $("v-total").textContent = fmtBRL(q * pr);
+      function totalCarrinho(){
+        return Math.round(S.carrinhoVenda.reduce(function(s,i){ return s + i.qtd * i.precoUnit; }, 0) * 100) / 100;
       }
-      $("v-cliente").addEventListener("change", atualizarLocalVenda);
+      function atualizarTotalVenda(){
+        var total;
+        if (S.carrinhoVenda.length) {
+          total = totalCarrinho();
+        } else {
+          total = numSimples($("v-qtd").value) * numSimples($("v-preco").value);
+        }
+        $("v-total").textContent = fmtBRL(total);
+      }
+      function renderCarrinho(){
+        var box = $("v-carrinho");
+        if (!box) return;
+        if (!S.carrinhoVenda.length) { box.innerHTML = ""; atualizarTotalVenda(); return; }
+        var localId = $("v-local").value;
+        box.innerHTML = '<p class="mini" style="margin-top:12px"><strong>Itens desta venda (' + S.carrinhoVenda.length + ')</strong></p>' +
+          S.carrinhoVenda.map(function(i, idx){
+            var disp = qtdEm(i.produtoId, localId);
+            var falta = disp < i.qtd;
+            return '<div class="cart-item"><div class="grow"><div class="t" style="font-weight:600">' + esc(i.produtoNome) + ' · ' + i.qtd + ' un. × ' + fmtBRL(i.precoUnit) + '</div>' +
+              '<div class="s" style="font-size:13.5px;color:var(--ink2)">Estoque em ' + esc(nomeLocal(localId)) + ': ' + disp + ' pacotes' +
+              (falta ? ' · <span class="badge bad">estoque insuficiente</span>' : '') + '</div></div>' +
+              '<div class="val" style="font-weight:700;white-space:nowrap;text-align:right">' + fmtBRL(i.qtd * i.precoUnit) + '</div>' +
+              '<button class="btn small warnbtn" type="button" data-remover-item="' + idx + '">Remover</button></div>';
+          }).join("");
+        atualizarTotalVenda();
+      }
+      function adicionarItemVenda(){
+        var pid = $("v-produto").value;
+        var qtd = parseInt($("v-qtd").value, 10);
+        var preco = numSimples($("v-preco").value);
+        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
+        if (preco < 0) { toast("Informe um preço válido para o item."); return; }
+        var existente = S.carrinhoVenda.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
+        if (existente) existente.qtd += qtd;
+        else S.carrinhoVenda.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
+        $("v-qtd").value = "";
+        renderCarrinho();
+        toast("Item adicionado à venda. Adicione outro ou toque em Registrar venda.");
+      }
+      $("v-cliente").addEventListener("change", function(){ atualizarLocalVenda(); renderCarrinho(); });
+      $("v-local").addEventListener("change", renderCarrinho);
+      $("btn-add-item").addEventListener("click", adicionarItemVenda);
       $("v-produto").addEventListener("change", function(){ atualizarPrecoVenda(true); });
       $("v-qtd").addEventListener("input", atualizarTotalVenda);
       $("v-preco").addEventListener("input", atualizarTotalVenda);
@@ -1267,8 +1385,16 @@
         $("fin-pag-total").textContent = fmtBRL(soma(pag));
         $("contas-receber").innerHTML = rec.length ? rec.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
         $("contas-pagar").innerHTML = pag.length ? pag.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
-        var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; }).slice(0, 15);
-        $("contas-pagas").innerHTML = pagas.length ? pagas.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta baixada ainda.</p>';
+        var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; });
+        $("contas-pagas").innerHTML = pagas.length
+          ? listaPorMes("contas-pagas", pagas, function(c){ return c.dataPagamento || c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){
+                var rec = soma(g.filter(function(c){ return c.tipo === "receber"; }));
+                var pag = soma(g.filter(function(c){ return c.tipo === "pagar"; }));
+                return fmtBRL(rec - pag);
+              })
+          : '<p class="empty">Nenhuma conta baixada ainda.</p>';
         if (!$("c-venc").value) $("c-venc").value = hojeISO();
       }
 
@@ -1626,56 +1752,100 @@
       /* ================= Ações: vendas ================= */
       $("form-venda").addEventListener("submit", function(ev){
         ev.preventDefault();
+        if (S.salvandoVenda) return;
         var cid = $("v-cliente").value;
         var localId = $("v-local").value;
-        var pid = $("v-produto").value;
-        var qtd = parseInt($("v-qtd").value, 10);
-        var preco = numSimples($("v-preco").value);
         var forma = $("v-forma").value;
         if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
-        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade da venda."); return; }
-        if (qtdEm(pid, localId) < qtd) {
-          toast("Estoque insuficiente em " + nomeLocal(localId) + ": tem " + qtdEm(pid, localId) + " pacotes de " + nomeProduto(pid) + ".");
-          return;
+        // Itens da venda: os adicionados no carrinho; se nenhum foi adicionado,
+        // vale o item preenchido nos campos (jeito antigo, um produto só).
+        var itens = S.carrinhoVenda.slice();
+        if (!itens.length) {
+          var pid0 = $("v-produto").value;
+          var qtd0 = parseInt($("v-qtd").value, 10);
+          var preco0 = numSimples($("v-preco").value);
+          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade da venda, ou adicione os itens um a um."); return; }
+          if (preco0 < 0) { toast("Informe um preço válido."); return; }
+          itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
+        }
+        // Confere o estoque de TODOS os itens antes de gravar qualquer coisa:
+        // se faltar um item, não grava nada e avisa qual é.
+        var necessario = {};
+        itens.forEach(function(i){ necessario[i.produtoId] = (necessario[i.produtoId] || 0) + i.qtd; });
+        for (var pidCheck in necessario) {
+          if (qtdEm(pidCheck, localId) < necessario[pidCheck]) {
+            toast("Estoque insuficiente de " + nomeProduto(pidCheck) + " em " + nomeLocal(localId) +
+              ": tem " + qtdEm(pidCheck, localId) + " pacotes e a venda pede " + necessario[pidCheck] + ". Nada foi gravado.");
+            return;
+          }
         }
         var cliente = S.clientes.find(function(x){ return x.id === cid; });
-        var total = Math.round(qtd * preco * 100) / 100;
+        var clienteNome = cliente ? cliente.nome : "";
+        var itensGravados = itens.map(function(i){
+          return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
+                   subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
+        });
+        var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
+        var total = Math.round(itensGravados.reduce(function(s,i){ return s + i.subtotal; }, 0) * 100) / 100;
         var hoje = hojeISO();
         var batch = db.batch();
         var vendaRef = db.collection("vendas").doc();
         var contaRef = db.collection("contas").doc();
+        var primeiro = itensGravados[0];
         batch.set(vendaRef, {
-          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          clienteId: cid, clienteNome: clienteNome,
           localId: localId, localNome: nomeLocal(localId),
-          produtoId: pid, produtoNome: nomeProduto(pid),
-          qtd: qtd, precoUnit: preco, total: total,
+          // Campos antigos mantidos (primeiro item) para compatibilidade com
+          // vendas de um item só já lançadas e telas que leem esses campos.
+          produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
+          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+          itens: itensGravados, qtdTotal: qtdTotal,
+          total: total,
           forma: forma, data: hoje, contaId: contaRef.id,
           criadoEm: firebase.firestore.FieldValue.serverTimestamp()
         });
+        var descricaoConta = itensGravados.length > 1
+          ? "Venda: " + itensGravados.length + " itens (" + qtdTotal + " un.) · " + clienteNome
+          : "Venda: " + primeiro.produtoNome + " · " + primeiro.qtd + " un. · " + clienteNome;
         batch.set(contaRef, {
           tipo: "receber",
-          descricao: "Venda: " + nomeProduto(pid) + " · " + qtd + " un. · " + (cliente ? cliente.nome : ""),
+          descricao: descricaoConta,
           categoria: "Vendas", valor: total,
           vencimento: forma === "vista" ? hoje : ($("v-venc").value || somarDias(hoje, 7)),
           status: forma === "vista" ? "pago" : "pendente",
           dataPagamento: forma === "vista" ? hoje : "",
           clienteId: cid, vendaId: vendaRef.id, origem: "venda"
         });
-        ajustarEstoque(batch, pid, localId, -qtd);
-        registrarMov(batch, { tipo:"venda", produtoId:pid, produtoNome:nomeProduto(pid), deId:localId, deNome:nomeLocal(localId), qtd:qtd, obs:"Venda para " + (cliente ? cliente.nome : "") });
+        itensGravados.forEach(function(i){
+          ajustarEstoque(batch, i.produtoId, localId, -i.qtd);
+          registrarMov(batch, { tipo:"venda", produtoId:i.produtoId, produtoNome:i.produtoNome, deId:localId, deNome:nomeLocal(localId), qtd:i.qtd, obs:"Venda para " + clienteNome });
+        });
+        S.salvandoVenda = true;
+        var btnVenda = $("btn-venda");
+        if (btnVenda) btnVenda.disabled = true;
         batch.commit().then(function(){
-          $("v-qtd").value = ""; atualizarTotalVenda();
+          S.carrinhoVenda = [];
+          $("v-qtd").value = "";
+          renderCarrinho();
           toast("Venda registrada: " + fmtBRL(total) + (forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
-        }).catch(function(){ toast("Erro ao registrar a venda. Tente de novo."); });
+        }).catch(function(){
+          toast("Erro ao registrar a venda. Nada foi gravado, tente de novo.");
+        }).then(function(){
+          S.salvandoVenda = false;
+          if (btnVenda) btnVenda.disabled = false;
+        });
       });
 
       function cancelarVenda(v){
-        confirmar("Cancelar esta venda?", "O estoque volta para " + v.localNome + " e a conta a receber ligada a ela é excluída (se ainda estiver em aberto).", "Cancelar venda", function(){
+        var itens = itensDaVenda(v);
+        confirmar("Cancelar esta venda?", "O estoque de todos os itens volta para " + v.localNome + " e a conta a receber ligada a ela é excluída (se ainda estiver em aberto).", "Cancelar venda", function(){
           var batch = db.batch();
           batch.delete(db.collection("vendas").doc(v.id));
-          ajustarEstoque(batch, v.produtoId, v.localId, v.qtd);
-          registrarMov(batch, { tipo:"cancelamento", produtoId:v.produtoId, produtoNome:v.produtoNome, paraId:v.localId, paraNome:v.localNome, qtd:v.qtd, obs:"Venda cancelada" });
+          itens.forEach(function(i){
+            ajustarEstoque(batch, i.produtoId, v.localId, Number(i.qtd) || 0);
+            registrarMov(batch, { tipo:"cancelamento", produtoId:i.produtoId, produtoNome:i.produtoNome, paraId:v.localId, paraNome:v.localNome, qtd:Number(i.qtd) || 0, obs:"Venda cancelada" });
+          });
           batch.commit().then(function(){
             if (v.contaId) {
               return db.collection("contas").doc(v.contaId).get().then(function(snap){
@@ -1740,6 +1910,19 @@
             irPara("clientes");
             $("cl-nome").focus();
           }
+          return;
+        }
+        var mg = alvo("data-mes-grupo");
+        if (mg) {
+          var chaveMes = mg.getAttribute("data-mes-grupo");
+          S.mesesAbertos[chaveMes] = mg.getAttribute("aria-expanded") !== "true";
+          renderTudo();
+          return;
+        }
+        var ri = alvo("data-remover-item");
+        if (ri) {
+          S.carrinhoVenda.splice(parseInt(ri.getAttribute("data-remover-item"), 10), 1);
+          renderCarrinho();
           return;
         }
         var cv = alvo("data-cancelar-venda");
