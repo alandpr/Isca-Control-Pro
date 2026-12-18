@@ -209,6 +209,33 @@
       .mes-itens{ padding-bottom:6px; }
       .cart-item{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
       .cart-item .grow{ flex:1; min-width:0; }
+      .chart-grid{ display:grid; grid-template-columns:1fr; gap:14px; }
+      @media (min-width:760px){ .chart-grid{ grid-template-columns:1fr 1fr; } }
+      .chart-box{ border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--card2); min-width:0; }
+      .chart-box h4{ margin:0 0 2px; font-family:"Barlow Condensed","Barlow",sans-serif; font-size:20px; font-weight:700; }
+      .chart-box .hint{ margin:0 0 10px; }
+      .pie-wrap{ display:flex; gap:14px; align-items:center; }
+      .pie-svg{ width:128px; height:128px; flex:0 0 auto; }
+      .legend{ flex:1; min-width:0; }
+      .legend-row{ display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-top:1px solid var(--line); }
+      .legend-row:first-of-type{ border-top:0; }
+      .dot-cor{ width:12px; height:12px; border-radius:3px; margin-top:4px; flex:0 0 auto; }
+      .legend-row .grow{ flex:1; min-width:0; }
+      .legend-row .t{ font-weight:600; }
+      .legend-row .s{ font-size:13px; color:var(--ink2); }
+      .hbar-head{ display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+      .hbar-head .t{ font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .hbar-head .v{ font-weight:700; white-space:nowrap; }
+      .hbar-track{ height:10px; background:var(--line); border-radius:99px; overflow:hidden; margin:3px 0 10px; }
+      .hbar-fill{ height:100%; border-radius:99px; min-width:2px; }
+      .col-chart{ display:flex; align-items:flex-end; gap:8px; height:158px; padding-top:6px; }
+      .col-item{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+      .col-val{ font-size:11px; font-weight:700; text-align:center; line-height:1.15; margin-bottom:4px; word-break:break-word; }
+      .col-bar{ width:100%; max-width:44px; background:var(--brand); border-radius:8px 8px 0 0; min-height:3px; }
+      .col-lab{ font-size:12px; color:var(--ink2); text-transform:capitalize; margin-top:5px; text-align:center; }
+      .saida-prod{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-weight:600; }
+      .saida-prod:first-of-type{ border-top:0; }
+      .saida-det{ font-size:13.5px; color:var(--ink2); padding:2px 0 2px 12px; }
     </style>
   </head>
   <body>
@@ -311,6 +338,11 @@
             <div class="stat"><div class="k">Estoque baixo</div><div class="v" id="st-baixo">0</div><div class="d">produtos no mínimo ou abaixo</div></div>
           </div>
           <div class="card">
+            <h3>Gráficos do negócio</h3>
+            <p class="hint">Com base nas vendas e no estoque já lançados no sistema. Sem venda lançada, o gráfico fica vazio, sem número inventado.</p>
+            <div id="dash-graficos"></div>
+          </div>
+          <div class="card">
             <h3>Vencimentos próximos</h3>
             <div id="dash-venc"></div>
           </div>
@@ -330,6 +362,11 @@
           <h2>Estoque</h2>
           <p class="sub">Separado por local: o que está na empresa e o que está consignado em cada pesqueiro.</p>
           <div id="estoque-locais"></div>
+          <div class="card">
+            <h3>Saída da empresa por dia</h3>
+            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro e venda feita direto da empresa; venda consignada no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
+            <div id="saidas-dia"></div>
+          </div>
           <div class="card">
             <h3>Movimentar estoque</h3>
             <form id="form-mov">
@@ -1103,6 +1140,225 @@
         return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit }];
       }
 
+
+      /* GRAFICOS-SAIDAS-INICIO */
+      var CORES_GRAFICO = ["#0b5b45", "#cf4a1c", "#e0a100", "#2563eb", "#7c3aed", "#0e7490", "#be185d", "#65a30d"];
+      function agregarProdutosVendidos(vendas){
+        var mapa = {};
+        (vendas || []).forEach(function(v){
+          itensDaVenda(v).forEach(function(i){
+            var qtd = Number(i.qtd) || 0;
+            if (qtd <= 0) return;
+            var chave = i.produtoId || i.produtoNome || "sem-produto";
+            if (!mapa[chave]) mapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0 };
+            mapa[chave].qtd += qtd;
+            mapa[chave].valor += (i.subtotal != null ? Number(i.subtotal) || 0 : qtd * (Number(i.precoUnit) || 0));
+          });
+        });
+        var lista = Object.keys(mapa).map(function(k){ return mapa[k]; })
+          .sort(function(a,b){ return b.qtd - a.qtd || b.valor - a.valor; });
+        if (lista.length > 6) {
+          var resto = lista.slice(6);
+          lista = lista.slice(0, 6);
+          lista.push({ produtoId:"", nome:"Outros produtos",
+            qtd:resto.reduce(function(s,x){ return s + x.qtd; }, 0),
+            valor:resto.reduce(function(s,x){ return s + x.valor; }, 0) });
+        }
+        return lista;
+      }
+      function agregarFaturamentoClientes(vendas){
+        var mapa = {};
+        (vendas || []).forEach(function(v){
+          var chave = v.clienteId || v.clienteNome || "sem-cliente";
+          if (!mapa[chave]) mapa[chave] = { nome:v.clienteNome || "Cliente removido", valor:0, vendas:0 };
+          mapa[chave].valor += Number(v.total) || 0;
+          mapa[chave].vendas += 1;
+        });
+        var lista = Object.keys(mapa).map(function(k){ return mapa[k]; })
+          .filter(function(x){ return x.valor > 0; })
+          .sort(function(a,b){ return b.valor - a.valor; });
+        if (lista.length > 5) {
+          var resto = lista.slice(5);
+          lista = lista.slice(0, 5);
+          lista.push({ nome:"Outros clientes",
+            valor:resto.reduce(function(s,x){ return s + x.valor; }, 0),
+            vendas:resto.reduce(function(s,x){ return s + x.vendas; }, 0) });
+        }
+        return lista;
+      }
+      function agregarVendasMeses(vendas, hoje){
+        var p = String(hoje || "").split("-");
+        var ano = +p[0], mes = +p[1];
+        var meses = [];
+        for (var i = 5; i >= 0; i--) {
+          var d = new Date(ano, mes - 1 - i, 1);
+          meses.push({ chave:d.getFullYear() + "-" + (d.getMonth() + 1 < 10 ? "0" : "") + (d.getMonth() + 1), valor:0, vendas:0 });
+        }
+        (vendas || []).forEach(function(v){
+          var k = String(v.data || "").slice(0, 7);
+          var alvo = meses.find(function(m){ return m.chave === k; });
+          if (alvo) { alvo.valor += Number(v.total) || 0; alvo.vendas += 1; }
+        });
+        return meses;
+      }
+      function agregarEstoqueLocais(estoque, locs){
+        return (locs || []).map(function(l){
+          var qtd = (estoque || []).filter(function(e){ return e.localId === l.id; })
+            .reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+          return { id:l.id, nome:l.nome, qtd:qtd };
+        }).filter(function(x){ return x.qtd > 0; })
+          .sort(function(a,b){ return b.qtd - a.qtd; });
+      }
+      /* Saída líquida da empresa por dia, a partir das movimentações:
+         + transferência empresa -> pesqueiro
+         + venda feita a partir da empresa
+         - devolução pesqueiro -> empresa
+         - estorno de venda voltando para a empresa
+         Venda consignada no pesqueiro (deId != empresa) não entra, para não
+         contar duas vezes o que já saiu na transferência. Perda, ajuste e
+         entrada também não são saída para pesqueiro e ficam de fora. */
+      function saidasEmpresaPorDia(movs){
+        var dias = {};
+        (movs || []).forEach(function(m){
+          var qtd = Number(m.qtd) || 0;
+          if (!qtd || !/^\d{4}-\d{2}-\d{2}$/.test(m.data || "")) return;
+          var sinal = 0, destino = "", rotulo = "";
+          if (m.tipo === "transferencia" && m.deId === "empresa" && m.paraId && m.paraId !== "empresa") {
+            sinal = 1; destino = m.paraNome || "Pesqueiro"; rotulo = "transferência";
+          } else if (m.tipo === "venda" && m.deId === "empresa") {
+            sinal = 1; rotulo = "venda direta da empresa";
+            destino = /^Venda para /.test(m.obs || "") ? String(m.obs).slice(11) : "Venda direta";
+          } else if (m.tipo === "devolucao" && m.paraId === "empresa") {
+            sinal = -1; destino = m.deNome || "Pesqueiro"; rotulo = "devolução";
+          } else if (m.tipo === "cancelamento" && m.paraId === "empresa") {
+            sinal = -1; destino = "Estorno de venda"; rotulo = "estorno";
+          } else {
+            return;
+          }
+          if (!dias[m.data]) dias[m.data] = { data:m.data, total:0, produtos:{}, detalhes:{} };
+          var dia = dias[m.data];
+          var chaveProd = m.produtoId || m.produtoNome || "sem-produto";
+          if (!dia.produtos[chaveProd]) dia.produtos[chaveProd] = { produtoId:m.produtoId || "", nome:m.produtoNome || "Produto removido", qtd:0 };
+          dia.produtos[chaveProd].qtd += sinal * qtd;
+          dia.total += sinal * qtd;
+          var chaveDet = destino + "|" + chaveProd + "|" + rotulo;
+          if (!dia.detalhes[chaveDet]) dia.detalhes[chaveDet] = { destino:destino, produtoNome:m.produtoNome || "Produto removido", rotulo:rotulo, qtd:0 };
+          dia.detalhes[chaveDet].qtd += sinal * qtd;
+        });
+        return Object.keys(dias).sort().reverse().map(function(data){
+          var dia = dias[data];
+          return { data:data, total:dia.total,
+            produtos:Object.keys(dia.produtos).map(function(k){ return dia.produtos[k]; })
+              .sort(function(a,b){ return b.qtd - a.qtd; }),
+            detalhes:Object.keys(dia.detalhes).map(function(k){ return dia.detalhes[k]; })
+              .sort(function(a,b){ return a.destino < b.destino ? -1 : a.destino > b.destino ? 1 : b.qtd - a.qtd; }) };
+        });
+      }
+      /* GRAFICOS-SAIDAS-FIM */
+
+      function barrasHorizontaisHtml(dados, formatar){
+        if (!dados.length) return '<p class="empty">Ainda não há dados para este gráfico.</p>';
+        var max = Math.max.apply(null, dados.map(function(d){ return Math.abs(d.valor); }).concat([1]));
+        return dados.map(function(d, idx){
+          var pct = Math.round(Math.abs(d.valor) / max * 100);
+          return '<div><div class="hbar-head"><span class="t">' + esc(d.rotulo) + '</span><span class="v">' + esc(formatar(d.valor)) + '</span></div>' +
+            (d.detalhe ? '<div class="mini">' + esc(d.detalhe) + '</div>' : '') +
+            '<div class="hbar-track"><div class="hbar-fill" style="width:' + pct + '%;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div></div></div>';
+        }).join("");
+      }
+      function renderGraficos(){
+        var box = $("dash-graficos");
+        if (!box) return;
+        var produtos = agregarProdutosVendidos(S.vendas);
+        var totalQtd = produtos.reduce(function(s,x){ return s + x.qtd; }, 0);
+        var pizza;
+        if (!totalQtd) {
+          pizza = '<p class="empty">Nenhuma venda registrada ainda. Assim que houver venda, os produtos mais vendidos aparecem aqui.</p>';
+        } else {
+          var ang = -90, fatias = "";
+          produtos.forEach(function(x, idx){
+            var varredura = x.qtd / totalQtd * 360;
+            var cor = CORES_GRAFICO[idx % CORES_GRAFICO.length];
+            if (produtos.length === 1) {
+              fatias += '<circle cx="60" cy="60" r="52" fill="' + cor + '"></circle>';
+            } else {
+              var a1 = ang * Math.PI / 180, a2 = (ang + varredura) * Math.PI / 180;
+              var x1 = 60 + 52 * Math.cos(a1), y1 = 60 + 52 * Math.sin(a1);
+              var x2 = 60 + 52 * Math.cos(a2), y2 = 60 + 52 * Math.sin(a2);
+              fatias += '<path d="M60 60 L' + x1.toFixed(2) + ' ' + y1.toFixed(2) +
+                ' A52 52 0 ' + (varredura > 180 ? 1 : 0) + ' 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2) +
+                ' Z" fill="' + cor + '" stroke="var(--card2)" stroke-width="2"></path>';
+            }
+            ang += varredura;
+          });
+          pizza = '<div class="pie-wrap"><svg class="pie-svg" viewBox="0 0 120 120" role="img" aria-label="Gráfico de pizza dos produtos mais vendidos">' + fatias + '</svg>' +
+            '<div class="legend">' + produtos.map(function(x, idx){
+              var pct = Math.round(x.qtd / totalQtd * 100);
+              return '<div class="legend-row"><span class="dot-cor" style="background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></span>' +
+                '<div class="grow"><div class="t">' + esc(x.nome) + '</div><div class="s">' + x.qtd + ' pacotes · ' + pct + '% · ' + fmtBRL(x.valor) + '</div></div></div>';
+            }).join("") + '</div></div>' +
+            '<p class="hint">Total vendido: ' + totalQtd + ' pacotes.</p>';
+        }
+        var meses = agregarVendasMeses(S.vendas, hojeISO());
+        var maxMes = Math.max.apply(null, meses.map(function(m){ return m.valor; }).concat([1]));
+        var temVendaMes = meses.some(function(m){ return m.valor > 0; });
+        var colunas = temVendaMes
+          ? '<div class="col-chart">' + meses.map(function(m){
+              var altura = Math.max(3, Math.round(m.valor / maxMes * 104));
+              return '<div class="col-item"><div class="col-val">' + esc(fmtBRL(m.valor)) + '</div>' +
+                '<div class="col-bar" style="height:' + altura + 'px"></div>' +
+                '<div class="col-lab">' + esc(nomeMes(m.chave).split("/")[0].slice(0,3)) + '<br>' + esc(m.chave.split("-")[0]) + '</div></div>';
+            }).join("") + '</div>'
+          : '<p class="empty">Nenhuma venda nos últimos 6 meses.</p>';
+        var clientes = agregarFaturamentoClientes(S.vendas).map(function(c){
+          return { rotulo:c.nome, valor:c.valor, detalhe:c.vendas + (c.vendas === 1 ? " venda" : " vendas") };
+        });
+        var estoqueLocais = agregarEstoqueLocais(S.estoque, locais()).map(function(l){
+          return { rotulo:l.nome, valor:l.qtd, detalhe:"" };
+        });
+        box.innerHTML = '<div class="chart-grid">' +
+          '<div class="chart-box"><h4>Produtos mais vendidos</h4><p class="hint">Quantidade de pacotes vendidos, somando todas as vendas lançadas.</p>' + pizza + '</div>' +
+          '<div class="chart-box"><h4>Faturamento por mês</h4><p class="hint">Total das vendas dos últimos 6 meses.</p>' + colunas + '</div>' +
+          '<div class="chart-box"><h4>Faturamento por cliente</h4><p class="hint">Quem mais comprou, pelo total das vendas lançadas.</p>' +
+            barrasHorizontaisHtml(clientes, fmtBRL) + '</div>' +
+          '<div class="chart-box"><h4>Estoque por local</h4><p class="hint">Pacotes guardados agora na empresa e em cada pesqueiro.</p>' +
+            barrasHorizontaisHtml(estoqueLocais, function(v){ return v + " pacotes"; }) + '</div>' +
+          '</div>';
+      }
+      function renderSaidasDia(){
+        var box = $("saidas-dia");
+        if (!box) return;
+        var dias = saidasEmpresaPorDia(S.movs).slice(0, 62);
+        if (!dias.length) {
+          box.innerHTML = '<p class="empty">Nenhuma saída da empresa registrada ainda. Transferência para pesqueiro e venda direto da empresa aparecem aqui, somadas por dia.</p>';
+          return;
+        }
+        var hoje = hojeISO();
+        box.innerHTML = dias.map(function(dia, idx){
+          var chave = "saidas:" + dia.data;
+          var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
+            ? S.mesesAbertos[chave] : idx === 0;
+          var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
+            '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(fmtData(dia.data)) +
+            (dia.data === hoje ? " · hoje" : "") + '</span>' +
+            '<span class="mes-resumo">' + dia.total + ' pacotes<small>saída líquida da empresa</small></span></button>';
+          if (aberto) {
+            h += '<div class="mes-itens">' +
+              dia.produtos.map(function(p){
+                return '<div class="saida-prod"><span>' + esc(p.nome) + '</span><span>' + p.qtd + ' pacotes</span></div>';
+              }).join("") +
+              '<p class="mini" style="margin:8px 0 2px">Detalhe do dia</p>' +
+              dia.detalhes.map(function(d){
+                return '<div class="saida-det">' + esc(d.destino) + ' · ' + esc(d.produtoNome) + ': ' +
+                  (d.qtd > 0 ? "+" : "") + d.qtd + ' pacotes (' + esc(d.rotulo) + ')</div>';
+              }).join("") + '</div>';
+          }
+          return h + '</div>';
+        }).join("") +
+        '<p class="hint">Mostrando os dias mais recentes com saída da empresa. O histórico completo continua em Movimentações por mês, aqui na aba Estoque.</p>';
+      }
+
       function renderPainel(){
         var mk = mesAtual();
         var recebidas = S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
@@ -1150,6 +1406,7 @@
         } else {
           $("dash-vendas").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
         }
+        renderGraficos();
       }
 
       function linhaVenda(v, comAcoes){
@@ -1201,6 +1458,7 @@
           html += '</div>';
         });
         $("estoque-locais").innerHTML = html || '<div class="card"><p class="empty">Cadastre produtos e clientes para ver o estoque.</p></div>';
+        renderSaidasDia();
 
         preencherSelect($("mov-produto"), opcoesProdutos());
         preencherSelect($("mov-de"), opcoesLocais());
