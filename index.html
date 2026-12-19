@@ -228,6 +228,12 @@
       .hbar-head .v{ font-weight:700; white-space:nowrap; }
       .hbar-track{ height:10px; background:var(--line); border-radius:99px; overflow:hidden; margin:3px 0 10px; }
       .hbar-fill{ height:100%; border-radius:99px; min-width:2px; }
+      .hbar-btn{ display:block; width:100%; background:none; border:0; padding:5px 6px; margin:0 -6px; font:inherit; color:inherit; text-align:left; cursor:pointer; border-radius:10px; }
+      .hbar-btn:active{ background:var(--brand-soft); }
+      .hbar-btn .hbar-head .t::after{ content:" ›"; color:var(--ink3); font-weight:700; }
+      .modal-vendas{ max-height:92dvh; overflow-y:auto; }
+      .modal-vendas .resumo-cliente{ color:var(--ink2); margin:0 0 8px; font-size:14.5px; }
+      .modal-vendas .fechar-topo{ float:right; }
       .col-chart{ display:flex; align-items:flex-end; gap:8px; height:158px; padding-top:6px; }
       .col-item{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
       .col-val{ font-size:11px; font-weight:700; text-align:center; line-height:1.15; margin-bottom:4px; word-break:break-word; }
@@ -339,7 +345,6 @@
           </div>
           <div class="card">
             <h3>Gráficos do negócio</h3>
-            <p class="hint">Com base nas vendas e no estoque já lançados no sistema. Sem venda lançada, o gráfico fica vazio, sem número inventado.</p>
             <div id="dash-graficos"></div>
           </div>
           <div class="card">
@@ -761,6 +766,7 @@
         seedTentado: false,
         carrinhoVenda: [],     // itens da venda em montagem (só nesta tela, nada gravado até registrar)
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
+        graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
         salvandoVenda: false
       };
 
@@ -1170,7 +1176,7 @@
         var mapa = {};
         (vendas || []).forEach(function(v){
           var chave = v.clienteId || v.clienteNome || "sem-cliente";
-          if (!mapa[chave]) mapa[chave] = { nome:v.clienteNome || "Cliente removido", valor:0, vendas:0 };
+          if (!mapa[chave]) mapa[chave] = { chave:chave, chaves:[chave], nome:v.clienteNome || "Cliente removido", valor:0, vendas:0 };
           mapa[chave].valor += Number(v.total) || 0;
           mapa[chave].vendas += 1;
         });
@@ -1180,7 +1186,8 @@
         if (lista.length > 5) {
           var resto = lista.slice(5);
           lista = lista.slice(0, 5);
-          lista.push({ nome:"Outros clientes",
+          lista.push({ chave:"outros-clientes", nome:"Outros clientes",
+            chaves:resto.reduce(function(a,x){ return a.concat(x.chaves); }, []),
             valor:resto.reduce(function(s,x){ return s + x.valor; }, 0),
             vendas:resto.reduce(function(s,x){ return s + x.vendas; }, 0) });
         }
@@ -1254,6 +1261,30 @@
               .sort(function(a,b){ return a.destino < b.destino ? -1 : a.destino > b.destino ? 1 : b.qtd - a.qtd; }) };
         });
       }
+      /* Vendas de um cliente do gráfico, da mais recente para a mais antiga.
+         Aceita as chaves de "Outros clientes" para listar as vendas de todos
+         os clientes agrupados naquela barra. Só leitura: nada é alterado. */
+      function vendasDoClienteGrafico(cliente, vendas){
+        var chaves = (cliente && cliente.chaves && cliente.chaves.length) ? cliente.chaves
+          : [cliente ? cliente.chave : ""];
+        return (vendas || []).filter(function(v){
+          var chave = v.clienteId || v.clienteNome || "sem-cliente";
+          return chaves.indexOf(chave) !== -1;
+        }).slice().sort(function(a,b){
+          var da = String(a.data || ""), db = String(b.data || "");
+          if (da !== db) return da < db ? 1 : -1;
+          return 0;
+        });
+      }
+      /* Na aba Estoque, pesqueiro zerado não aparece; só aparece quem tem
+         estoque. A empresa aparece sempre. Só apresentação: o cliente
+         continua existindo e visível nas outras telas. */
+      function localEstoqueVisivel(localId, estoque){
+        if (localId === "empresa") return true;
+        var total = (estoque || []).filter(function(e){ return e.localId === localId; })
+          .reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+        return total !== 0;
+      }
       /* GRAFICOS-SAIDAS-FIM */
 
       function barrasHorizontaisHtml(dados, formatar){
@@ -1261,9 +1292,14 @@
         var max = Math.max.apply(null, dados.map(function(d){ return Math.abs(d.valor); }).concat([1]));
         return dados.map(function(d, idx){
           var pct = Math.round(Math.abs(d.valor) / max * 100);
-          return '<div><div class="hbar-head"><span class="t">' + esc(d.rotulo) + '</span><span class="v">' + esc(formatar(d.valor)) + '</span></div>' +
+          var conteudo = '<div class="hbar-head"><span class="t">' + esc(d.rotulo) + '</span><span class="v">' + esc(formatar(d.valor)) + '</span></div>' +
             (d.detalhe ? '<div class="mini">' + esc(d.detalhe) + '</div>' : '') +
-            '<div class="hbar-track"><div class="hbar-fill" style="width:' + pct + '%;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div></div></div>';
+            '<div class="hbar-track"><div class="hbar-fill" style="width:' + pct + '%;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div></div>';
+          if (d.indiceCliente != null) {
+            return '<button type="button" class="hbar-btn" data-vendas-cliente="' + d.indiceCliente +
+              '" aria-label="Ver vendas de ' + esc(d.rotulo) + '">' + conteudo + '</button>';
+          }
+          return '<div>' + conteudo + '</div>';
         }).join("");
       }
       function renderGraficos(){
@@ -1310,8 +1346,10 @@
                 '<div class="col-lab">' + esc(nomeMes(m.chave).split("/")[0].slice(0,3)) + '<br>' + esc(m.chave.split("-")[0]) + '</div></div>';
             }).join("") + '</div>'
           : '<p class="empty">Nenhuma venda nos últimos 6 meses.</p>';
-        var clientes = agregarFaturamentoClientes(S.vendas).map(function(c){
-          return { rotulo:c.nome, valor:c.valor, detalhe:c.vendas + (c.vendas === 1 ? " venda" : " vendas") };
+        S.graficoClientes = agregarFaturamentoClientes(S.vendas);
+        var clientes = S.graficoClientes.map(function(c, idx){
+          return { rotulo:c.nome, valor:c.valor, indiceCliente:idx,
+            detalhe:c.vendas + (c.vendas === 1 ? " venda" : " vendas") + " · toque para ver as vendas" };
         });
         var estoqueLocais = agregarEstoqueLocais(S.estoque, locais()).map(function(l){
           return { rotulo:l.nome, valor:l.qtd, detalhe:"" };
@@ -1319,11 +1357,57 @@
         box.innerHTML = '<div class="chart-grid">' +
           '<div class="chart-box"><h4>Produtos mais vendidos</h4><p class="hint">Quantidade de pacotes vendidos, somando todas as vendas lançadas.</p>' + pizza + '</div>' +
           '<div class="chart-box"><h4>Faturamento por mês</h4><p class="hint">Total das vendas dos últimos 6 meses.</p>' + colunas + '</div>' +
-          '<div class="chart-box"><h4>Faturamento por cliente</h4><p class="hint">Quem mais comprou, pelo total das vendas lançadas.</p>' +
+          '<div class="chart-box"><h4>Faturamento por cliente</h4><p class="hint">Quem mais comprou, pelo total das vendas lançadas. Toque num cliente para ver as vendas dele por data.</p>' +
             barrasHorizontaisHtml(clientes, fmtBRL) + '</div>' +
           '<div class="chart-box"><h4>Estoque por local</h4><p class="hint">Pacotes guardados agora na empresa e em cada pesqueiro.</p>' +
             barrasHorizontaisHtml(estoqueLocais, function(v){ return v + " pacotes"; }) + '</div>' +
           '</div>';
+      }
+      function abrirVendasClienteGrafico(idx){
+        var cliente = S.graficoClientes[idx];
+        if (!cliente) return;
+        var vendas = vendasDoClienteGrafico(cliente, S.vendas);
+        var total = vendas.reduce(function(s,v){ return s + (Number(v.total) || 0); }, 0);
+        var pacotes = vendas.reduce(function(s,v){
+          return s + itensDaVenda(v).reduce(function(a,i){ return a + (Number(i.qtd) || 0); }, 0);
+        }, 0);
+        var hoje = hojeISO();
+        var linhas = vendas.map(function(v){
+          var itens = itensDaVenda(v);
+          var conta = S.contas.find(function(c){
+            return (v.contaId && c.id === v.contaId) || (v.id && c.vendaId === v.id);
+          });
+          var forma = v.forma === "vista" ? '<span class="badge ok">à vista</span>' : '<span class="badge soft">a prazo</span>';
+          var status = "";
+          if (conta) {
+            if (conta.status === "pago") {
+              status = ' · <span class="badge ok">recebido</span>' + (conta.dataPagamento ? ' em ' + fmtData(conta.dataPagamento) : '');
+            } else if (conta.vencimento && conta.vencimento < hoje) {
+              status = ' · <span class="badge bad">a receber vencido</span> ' + fmtData(conta.vencimento);
+            } else {
+              status = ' · <span class="badge warn">a receber</span>' + (conta.vencimento ? ' até ' + fmtData(conta.vencimento) : '');
+            }
+          }
+          return '<div class="item"><div class="grow">' +
+            '<div class="t">' + fmtData(v.data) + ' ' + forma + status + '</div>' +
+            '<div class="s">' + itens.map(function(i){
+              var sub = i.subtotal != null ? Number(i.subtotal) || 0 : (Number(i.qtd) || 0) * (Number(i.precoUnit) || 0);
+              return esc(i.produtoNome || "Produto removido") + ' · ' + (Number(i.qtd) || 0) + ' un. × ' +
+                fmtBRL(i.precoUnit) + ' = ' + fmtBRL(sub);
+            }).join("<br>") + '</div>' +
+            (cliente.chave === "outros-clientes" ? '<div class="s">' + esc(v.clienteNome || "") + '</div>' : '') +
+            '<div class="s">Saiu de: ' + esc(v.localNome || "") + '</div>' +
+            '</div><div class="val">' + fmtBRL(v.total) + '</div></div>';
+        }).join("");
+        var root = $("modal-root");
+        root.innerHTML = '<div class="modal-veil" id="vendas-cliente-veil"><div class="modal modal-vendas" role="dialog" aria-label="Vendas de ' + esc(cliente.nome) + '">' +
+          '<button class="btn small ghost fechar-topo" type="button" data-fechar-vendas-cliente="1">Voltar</button>' +
+          '<h3>' + esc(cliente.nome) + '</h3>' +
+          '<div class="resumo-cliente">' + vendas.length + (vendas.length === 1 ? " venda" : " vendas") +
+            ' · ' + pacotes + ' pacotes · total ' + fmtBRL(total) + ', da mais recente para a mais antiga.</div>' +
+          (linhas || '<p class="empty">Nenhuma venda lançada para este cliente.</p>') +
+          '<div class="actions-row" style="margin-top:14px"><button class="btn block" type="button" data-fechar-vendas-cliente="1">Voltar</button></div>' +
+          '</div></div>';
       }
       function renderSaidasDia(){
         var box = $("saidas-dia");
@@ -1445,6 +1529,7 @@
         var locs = locais();
         var html = "";
         locs.forEach(function(l){
+          if (!localEstoqueVisivel(l.id, S.estoque)) return;
           var itens = S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){
             return { p:p, q:qtdEm(p.id, l.id) };
           });
@@ -2175,6 +2260,15 @@
           var chaveMes = mg.getAttribute("data-mes-grupo");
           S.mesesAbertos[chaveMes] = mg.getAttribute("aria-expanded") !== "true";
           renderTudo();
+          return;
+        }
+        var vc = alvo("data-vendas-cliente");
+        if (vc) {
+          abrirVendasClienteGrafico(parseInt(vc.getAttribute("data-vendas-cliente"), 10));
+          return;
+        }
+        if (alvo("data-fechar-vendas-cliente") || t.id === "vendas-cliente-veil") {
+          $("modal-root").innerHTML = "";
           return;
         }
         var ri = alvo("data-remover-item");
