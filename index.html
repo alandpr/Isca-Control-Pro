@@ -155,7 +155,18 @@
       .loc-title .fz{ margin-left:auto; }
       .qtd{ font-family:"Barlow Condensed",sans-serif; font-size:24px; font-weight:700; }
 
-      .flux-row{ display:grid; grid-template-columns:64px 1fr 92px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+      .flux-row{ display:grid; grid-template-columns:64px 1fr 92px 14px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+      button.flux-row{ width:100%; background:none; border-left:0; border-right:0; border-bottom:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+      .flux-seta{ color:var(--ink3); font-size:20px; text-align:right; }
+      .flux-ano{ margin:14px 0 2px; font-weight:700; color:var(--ink2); }
+      .linklike{ background:none; border:0; padding:0; font:inherit; color:var(--brand); font-weight:700; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+      .modal-mes{ max-height:92dvh; overflow-y:auto; max-width:560px; }
+      .modal-mes .fechar-topo{ float:right; }
+      .kpi-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 14px; }
+      .kpi{ border:1px solid var(--line); border-radius:14px; padding:12px; background:var(--card2); }
+      .kpi .rot{ font-size:13px; color:var(--ink2); }
+      .kpi .num{ font-size:20px; font-weight:700; }
+      .mes-secao{ margin:16px 0 6px; font-family:"Barlow Condensed","Barlow",sans-serif; font-size:20px; font-weight:700; }
       .flux-row:first-of-type{ border-top:0; }
       .flux-bars{ display:flex; flex-direction:column; gap:4px; }
       .bar{ height:9px; border-radius:99px; min-width:2px; }
@@ -552,9 +563,9 @@
           <h2>Financeiro</h2>
           <p class="sub">Contas a receber e a pagar, com o fluxo de caixa dos últimos 6 meses.</p>
           <div class="card">
-            <h3>Fluxo de caixa · 6 meses</h3>
+            <h3>Fluxo de caixa · <button class="linklike" type="button" id="btn-fluxo-periodo" aria-expanded="false">últimos 6 meses</button></h3>
             <div id="fluxo"></div>
-            <p class="hint">Verde = recebido no mês · Laranja = pago no mês. Conta pelo dia do pagamento.</p>
+            <p class="hint" id="fluxo-hint">Verde = recebido no mês · Laranja = pago no mês. Conta pelo dia do pagamento. Toque num mês para ver os detalhes dele.</p>
           </div>
           <div class="card">
             <h3>Nova conta</h3>
@@ -586,6 +597,11 @@
                   <input class="input" id="c-cat" type="text" placeholder="Ex.: Insumos, Combustível" />
                 </div>
               </div>
+              <div class="row2">
+                <label class="checkline"><input type="checkbox" id="c-cartao" /> Cartão</label>
+                <label class="checkline"><input type="checkbox" id="c-avista" /> À vista</label>
+              </div>
+              <p class="hint" id="c-forma-hint">Sem marcar: conta em aberto com o vencimento escolhido, como boleto ou despesa a prazo.</p>
               <button class="btn block" type="submit">Lançar conta</button>
             </form>
           </div>
@@ -594,7 +610,10 @@
             <div id="contas-receber"></div>
           </div>
           <div class="card">
-            <h3>A pagar <span class="badge bad" id="fin-pag-total"></span></h3>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+              <h3 style="margin:0">A pagar <span class="badge bad" id="fin-pag-total"></span></h3>
+              <button class="btn small soft" type="button" id="btn-cartao-pago" style="margin-left:auto">Cartão pago</button>
+            </div>
             <div id="contas-pagar"></div>
           </div>
           <div class="card">
@@ -767,7 +786,8 @@
         carrinhoVenda: [],     // itens da venda em montagem (só nesta tela, nada gravado até registrar)
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
         graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
-        salvandoVenda: false
+        salvandoVenda: false,
+        fluxoTudo: false       // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
       };
 
       var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
@@ -1114,8 +1134,9 @@
         var t = nomeMes(key);
         return t.charAt(0).toUpperCase() + t.slice(1);
       }
-      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe){
+      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe, opcoes){
         if (!itens.length) return "";
+        opcoes = opcoes || {};
         var grupos = {}, ordem = [];
         itens.forEach(function(it){
           var k = mesKey(dataDe(it));
@@ -1123,23 +1144,77 @@
           if (!grupos[k]) { grupos[k] = []; ordem.push(k); }
           grupos[k].push(it);
         });
-        ordem.sort(function(a,b){ if (a === "sem-data") return 1; if (b === "sem-data") return -1; return a < b ? 1 : -1; });
+        ordem.sort(function(a,b){
+          if (a === "sem-data") return 1; if (b === "sem-data") return -1;
+          if (opcoes.crescente) return a < b ? -1 : 1;
+          return a < b ? 1 : -1;
+        });
         var atual = mesAtual();
+        var padraoAberto = ordem[0];
+        if (opcoes.abrirAtualOuProximo) {
+          // Mês atual aberto; sem conta no mês atual, abre o próximo mês com
+          // vencimento; se só houver meses passados, abre o mais recente deles.
+          var futuros = ordem.filter(function(k){ return k !== "sem-data" && k >= atual; });
+          padraoAberto = futuros.length ? futuros[0] : ordem.filter(function(k){ return k !== "sem-data"; }).pop() || ordem[0];
+        } else if (ordem.indexOf(atual) !== -1) {
+          padraoAberto = atual;
+        }
         return ordem.map(function(k){
           var chave = listaId + ":" + k;
           var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
             ? S.mesesAbertos[chave]
-            : (k === atual || (ordem.indexOf(atual) === -1 && k === ordem[0]));
+            : (k === padraoAberto);
           var g = grupos[k];
           var resumo = resumoDe ? resumoDe(g) : "";
+          var selo = opcoes.seloDe ? opcoes.seloDe(g) : "";
+          var unidade = opcoes.unidade || ["lançamento", "lançamentos"];
           var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
             '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
-            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' +
-            '<span class="mes-resumo">' + resumo + '<small>' + g.length + (g.length === 1 ? " lançamento" : " lançamentos") + '</small></span></button>';
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' + selo +
+            '<span class="mes-resumo">' + resumo + '<small>' + g.length + " " + (g.length === 1 ? unidade[0] : unidade[1]) + '</small></span></button>';
           if (aberto) h += '<div class="mes-itens">' + g.map(linhaDe).join("") + '</div>';
           return h + '</div>';
         }).join("");
       }
+      /* FINANCEIRO-CARTAO-INICIO */
+      /* Próximo dia 12: antes do dia 12, vence dia 12 deste mês; no dia 12 ou
+         depois, vence dia 12 do mês seguinte (a fatura do dia 12 já fechou). */
+      function proximoDia12(iso){
+        var p = String(iso || "").split("-");
+        var ano = +p[0], mes = +p[1], dia = +p[2];
+        if (!ano || !mes || !dia) return iso;
+        if (dia >= 12) { mes++; if (mes > 12) { mes = 1; ano++; } }
+        return ano + "-" + pad(mes) + "-12";
+      }
+      /* Monta a conta manual conforme a marcação: cartão fica em aberto
+         vencendo no próximo dia 12; à vista já entra paga/recebida hoje;
+         sem marcação, conta em aberto normal, como antes. */
+      function montarContaManual(base, forma, hoje){
+        var dados = {
+          tipo: base.tipo, descricao: base.descricao, valor: base.valor,
+          vencimento: base.vencimento, categoria: base.categoria,
+          status: "pendente", dataPagamento: "", origem: "manual", clienteId: "",
+          formaPagamento: forma || ""
+        };
+        if (forma === "cartao") {
+          dados.vencimento = proximoDia12(hoje);
+        } else if (forma === "a-vista") {
+          dados.status = "pago"; dados.dataPagamento = hoje; dados.vencimento = hoje;
+        }
+        return dados;
+      }
+      /* Só despesas (a pagar) em aberto marcadas como cartão. Conta antiga,
+         sem marcação, nunca entra aqui. */
+      function contasCartaoAbertas(contas){
+        return (contas || []).filter(function(c){
+          return c.tipo === "pagar" && c.status !== "pago" && c.formaPagamento === "cartao";
+        });
+      }
+      function seloVencidas(grupo, hoje){
+        var n = (grupo || []).filter(function(c){ return c.vencimento && c.vencimento < hoje; }).length;
+        return n ? ' <span class="badge bad">' + n + (n === 1 ? " vencida" : " vencidas") + '</span>' : "";
+      }
+      /* FINANCEIRO-CARTAO-FIM */
       function itensDaVenda(v){
         if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
         // Venda antiga, de um item só, já lançada antes da venda com vários itens.
@@ -1286,6 +1361,97 @@
         return total !== 0;
       }
       /* GRAFICOS-SAIDAS-FIM */
+
+
+      /* FLUXO-MES-INICIO */
+      /* Fluxo de caixa clicável. Tudo só leitura, a partir das contas e
+         vendas já lançadas. Recebido/pago contam pelo dia do pagamento
+         (dataPagamento, ou vencimento em conta antiga paga sem essa data),
+         igual ao cartão do fluxo. Em aberto conta pelo vencimento.
+         Conta antiga sem marcação de cartão/categoria entra como não
+         cartão e "Sem categoria", sem classificação inventada. */
+      function somarMesesKey(mk, delta){
+        var p = String(mk || "").split("-");
+        var total = (+p[0]) * 12 + (+p[1] - 1) + delta;
+        var ano = Math.floor(total / 12), mes = total - ano * 12 + 1;
+        return ano + "-" + pad(mes);
+      }
+      function mesesFluxo(contas, vendas, hoje, tudo){
+        var atual = String(hoje || "").slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(atual)) return [];
+        var inicio = somarMesesKey(atual, -5);
+        if (tudo) {
+          var primeiro = "";
+          (contas || []).forEach(function(c){
+            [c.dataPagamento, c.vencimento].forEach(function(d){
+              var k = String(d || "").slice(0, 7);
+              if (/^\d{4}-\d{2}$/.test(k) && (!primeiro || k < primeiro)) primeiro = k;
+            });
+          });
+          (vendas || []).forEach(function(v){
+            var k = String(v.data || "").slice(0, 7);
+            if (/^\d{4}-\d{2}$/.test(k) && (!primeiro || k < primeiro)) primeiro = k;
+          });
+          if (primeiro && primeiro < atual) inicio = primeiro;
+          else if (primeiro && primeiro > atual) inicio = atual;
+        }
+        var meses = [], k = inicio;
+        while (k <= atual) { meses.push(k); k = somarMesesKey(k, 1); }
+        return meses;
+      }
+      function agruparPorCategoria(contas){
+        var mapa = {};
+        (contas || []).forEach(function(c){
+          var nome = String(c.categoria || "").trim() || "Sem categoria";
+          if (!mapa[nome]) mapa[nome] = { rotulo:nome, valor:0, qtd:0 };
+          mapa[nome].valor += Number(c.valor) || 0;
+          mapa[nome].qtd += 1;
+        });
+        return Object.keys(mapa).map(function(k){ return mapa[k]; })
+          .filter(function(x){ return x.valor !== 0; })
+          .sort(function(a,b){ return Math.abs(b.valor) - Math.abs(a.valor); });
+      }
+      function resumoMesFluxo(mk, contas, vendas, produtos){
+        contas = contas || []; vendas = vendas || []; produtos = produtos || [];
+        function pagoNoMes(c){ return c.status === "pago" && String(c.dataPagamento || c.vencimento || "").slice(0,7) === mk; }
+        function abertoVencendo(c){ return c.status !== "pago" && String(c.vencimento || "").slice(0,7) === mk; }
+        var recPagas = contas.filter(function(c){ return c.tipo === "receber" && pagoNoMes(c); });
+        var pagPagas = contas.filter(function(c){ return c.tipo === "pagar" && pagoNoMes(c); });
+        var recAberto = contas.filter(function(c){ return c.tipo === "receber" && abertoVencendo(c); });
+        var pagAberto = contas.filter(function(c){ return c.tipo === "pagar" && abertoVencendo(c); });
+        var cartaoPago = pagPagas.filter(function(c){ return c.formaPagamento === "cartao"; });
+        var cartaoAberto = pagAberto.filter(function(c){ return c.formaPagamento === "cartao"; });
+        var vendasMes = vendas.filter(function(v){ return String(v.data || "").slice(0,7) === mk; });
+        var custoPorProduto = {};
+        produtos.forEach(function(p){ custoPorProduto[p.id] = Number(p.custo) || 0; });
+        var pacotes = 0, custoEstimado = 0, semCusto = 0;
+        vendasMes.forEach(function(v){
+          itensDaVenda(v).forEach(function(i){
+            var qtd = Number(i.qtd) || 0;
+            pacotes += qtd;
+            var custo = i.produtoId != null ? custoPorProduto[i.produtoId] : undefined;
+            if (custo > 0) custoEstimado += qtd * custo;
+            else if (qtd > 0) semCusto += qtd;
+          });
+        });
+        var totalVendas = vendasMes.reduce(function(s,v){ return s + (Number(v.total) || 0); }, 0);
+        return {
+          mk: mk,
+          recebido: soma(recPagas), pago: soma(pagPagas),
+          saldo: soma(recPagas) - soma(pagPagas),
+          qtdRecebido: recPagas.length, qtdPago: pagPagas.length,
+          receberAberto: soma(recAberto), pagarAberto: soma(pagAberto),
+          qtdReceberAberto: recAberto.length, qtdPagarAberto: pagAberto.length,
+          cartaoPago: soma(cartaoPago), qtdCartaoPago: cartaoPago.length,
+          cartaoAberto: soma(cartaoAberto), qtdCartaoAberto: cartaoAberto.length,
+          gastosCategoria: agruparPorCategoria(pagPagas),
+          receitasCategoria: agruparPorCategoria(recPagas),
+          vendas: vendasMes.length, totalVendas: totalVendas, pacotes: pacotes,
+          custoEstimado: custoEstimado, semCusto: semCusto,
+          margemEstimada: semCusto ? null : totalVendas - custoEstimado
+        };
+      }
+      /* FLUXO-MES-FIM */
 
       function barrasHorizontaisHtml(dados, formatar){
         if (!dados.length) return '<p class="empty">Ainda não há dados para este gráfico.</p>';
@@ -1691,19 +1857,36 @@
 
       /* ================= Financeiro ================= */
       function renderFinanceiro(){
-        var meses = [];
-        var base = new Date(); base.setDate(1);
-        for (var i = 5; i >= 0; i--) { var d = new Date(base.getFullYear(), base.getMonth() - i, 1); meses.push(isoDe(d).slice(0,7)); }
+        var meses = mesesFluxo(S.contas, S.vendas, hojeISO(), S.fluxoTudo);
         var dados = meses.map(function(mk){
-          var rec = soma(S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; }));
-          var pag = soma(S.contas.filter(function(c){ return c.tipo === "pagar" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; }));
-          return { mk:mk, rec:rec, pag:pag };
+          var r = resumoMesFluxo(mk, S.contas, S.vendas, S.produtos);
+          return { mk:mk, rec:r.recebido, pag:r.pago };
         });
         var max = Math.max.apply(null, dados.map(function(d){ return Math.max(d.rec, d.pag); }).concat([1]));
+        var btnPeriodo = $("btn-fluxo-periodo");
+        if (btnPeriodo) {
+          btnPeriodo.textContent = S.fluxoTudo ? "linha do tempo inteira" : "últimos 6 meses";
+          btnPeriodo.setAttribute("aria-expanded", S.fluxoTudo ? "true" : "false");
+          btnPeriodo.setAttribute("aria-label", S.fluxoTudo
+            ? "Mostrando a linha do tempo inteira. Toque para voltar aos últimos 6 meses"
+            : "Mostrando os últimos 6 meses. Toque para ver a linha do tempo inteira");
+        }
+        var hintFluxo = $("fluxo-hint");
+        if (hintFluxo) hintFluxo.textContent = (S.fluxoTudo
+          ? "Linha do tempo inteira, desde o primeiro lançamento até o mês atual, com mês sem movimento zerado. Toque em \u201clinha do tempo inteira\u201d para voltar aos últimos 6 meses. "
+          : "Toque em \u201cultimos 6 meses\u201d para ver a linha do tempo inteira. ") +
+          "Verde = recebido no mês · Laranja = pago no mês. Conta pelo dia do pagamento. Toque num mês para ver os detalhes dele.";
+        var anoAnterior = "";
         $("fluxo").innerHTML = dados.map(function(d){
-          return '<div class="flux-row"><div><b>' + esc(nomeMes(d.mk).split("/")[0].slice(0,3)) + '</b><div class="mini">' + d.mk.split("-")[0] + '</div></div>' +
+          var ano = d.mk.split("-")[0];
+          var cabAno = "";
+          if (S.fluxoTudo && ano !== anoAnterior) cabAno = '<p class="flux-ano">' + esc(ano) + '</p>';
+          anoAnterior = ano;
+          return cabAno + '<button type="button" class="flux-row" data-fluxo-mes="' + esc(d.mk) +
+            '" aria-label="Ver detalhes de ' + esc(nomeMes(d.mk)) + '"><div><b>' + esc(nomeMes(d.mk).split("/")[0].slice(0,3)) + '</b><div class="mini">' + esc(ano) + '</div></div>' +
             '<div class="flux-bars"><div class="bar in" style="width:' + Math.round(d.rec / max * 100) + '%"></div><div class="bar out" style="width:' + Math.round(d.pag / max * 100) + '%"></div></div>' +
-            '<div class="flux-val"><b class="' + (d.rec - d.pag < 0 ? "neg" : "pos") + '">' + fmtBRL(d.rec - d.pag) + '</b><span class="mini">+' + fmtBRL(d.rec) + ' · −' + fmtBRL(d.pag) + '</span></div></div>';
+            '<div class="flux-val"><b class="' + (d.rec - d.pag < 0 ? "neg" : "pos") + '">' + fmtBRL(d.rec - d.pag) + '</b><span class="mini">+' + fmtBRL(d.rec) + ' · −' + fmtBRL(d.pag) + '</span></div>' +
+            '<span class="flux-seta" aria-hidden="true">›</span></button>';
         }).join("");
 
         function linhaConta(c, acoes){
@@ -1711,8 +1894,10 @@
           var status = c.status === "pago"
             ? '<span class="badge ok">' + (c.tipo === "receber" ? "recebido" : "pago") + (c.dataPagamento ? " em " + fmtData(c.dataPagamento) : "") + '</span>'
             : (c.vencimento < hoje ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">em aberto</span>');
+          var forma = c.formaPagamento === "cartao" ? ' <span class="badge soft">cartão</span>'
+            : c.formaPagamento === "a-vista" ? ' <span class="badge gray">à vista</span>' : "";
           var h = '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div>' +
-            '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + '</div></div>' +
+            '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + forma + '</div></div>' +
             '<div class="val">' + fmtBRL(c.valor) + '</div></div>';
           if (acoes) {
             h += '<div class="actions-row" style="margin:0 0 10px">';
@@ -1726,8 +1911,20 @@
         var pag = contasPendentes("pagar").slice().sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; });
         $("fin-rec-total").textContent = fmtBRL(soma(rec));
         $("fin-pag-total").textContent = fmtBRL(soma(pag));
-        $("contas-receber").innerHTML = rec.length ? rec.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
-        $("contas-pagar").innerHTML = pag.length ? pag.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
+        var opcoesAbertas = {
+          crescente: true, abrirAtualOuProximo: true, unidade: ["conta", "contas"],
+          seloDe: function(g){ return seloVencidas(g, hojeISO()); }
+        };
+        $("contas-receber").innerHTML = rec.length
+          ? listaPorMes("contas-receber", rec, function(c){ return c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){ return fmtBRL(soma(g)); }, opcoesAbertas)
+          : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
+        $("contas-pagar").innerHTML = pag.length
+          ? listaPorMes("contas-pagar", pag, function(c){ return c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){ return fmtBRL(soma(g)); }, opcoesAbertas)
+          : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
         var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; });
         $("contas-pagas").innerHTML = pagas.length
           ? listaPorMes("contas-pagas", pagas, function(c){ return c.dataPagamento || c.vencimento; },
@@ -1739,6 +1936,75 @@
               })
           : '<p class="empty">Nenhuma conta baixada ainda.</p>';
         if (!$("c-venc").value) $("c-venc").value = hojeISO();
+      }
+
+
+      /* Tela do mês do fluxo de caixa: só leitura, com os dados reais do
+         mês. Saldo é caixa (recebido menos pago). A margem das vendas é
+         estimada pelo custo atual cadastrado do produto, porque a venda
+         não guarda o custo da época; sem custo cadastrado, não estima. */
+      function abrirMesFluxo(mk){
+        var r = resumoMesFluxo(mk, S.contas, S.vendas, S.produtos);
+        var ant = resumoMesFluxo(somarMesesKey(mk, -1), S.contas, S.vendas, S.produtos);
+        function kpi(rotulo, valor, detalhe){
+          return '<div class="kpi"><div class="rot">' + esc(rotulo) + '</div><div class="num">' + esc(valor) + '</div>' +
+            (detalhe ? '<div class="mini">' + esc(detalhe) + '</div>' : '') + '</div>';
+        }
+        function comDetalhe(lista){
+          return lista.map(function(x){
+            return { rotulo:x.rotulo, valor:x.valor, detalhe:x.qtd + (x.qtd === 1 ? " lançamento" : " lançamentos") };
+          });
+        }
+        var semMovimento = !r.recebido && !r.pago && !r.receberAberto && !r.pagarAberto && !r.vendas;
+        var margemHtml;
+        if (!r.vendas) {
+          margemHtml = '<p class="empty">Nenhuma venda lançada neste mês.</p>';
+        } else if (r.margemEstimada == null) {
+          margemHtml = '<p class="empty">' + r.vendas + (r.vendas === 1 ? " venda" : " vendas") + ' · ' + r.pacotes +
+            ' pacotes · ' + fmtBRL(r.totalVendas) + ' vendidos. A margem não é calculada porque ' + r.semCusto +
+            ' pacotes vendidos estão sem custo cadastrado no produto.</p>';
+        } else {
+          var pctMargem = r.totalVendas > 0 ? Math.round(r.margemEstimada / r.totalVendas * 100) : 0;
+          margemHtml = '<div class="kpi-grid">' +
+            kpi("Vendido no mês", fmtBRL(r.totalVendas), r.vendas + (r.vendas === 1 ? " venda" : " vendas") + " · " + r.pacotes + " pacotes") +
+            kpi("Margem bruta estimada", fmtBRL(r.margemEstimada), pctMargem + "% do vendido, pelo custo atual cadastrado") +
+            '</div><p class="hint">Estimativa: total vendido menos o custo atual cadastrado dos produtos vendidos (' +
+            fmtBRL(r.custoEstimado) + '). Não desconta as despesas do mês.</p>';
+        }
+        var cartaoDados = [
+          { rotulo:"Cartão pago no mês", valor:r.cartaoPago, detalhe:r.qtdCartaoPago + (r.qtdCartaoPago === 1 ? " despesa baixada" : " despesas baixadas") },
+          { rotulo:"Cartão em aberto vencendo no mês", valor:r.cartaoAberto, detalhe:r.qtdCartaoAberto + (r.qtdCartaoAberto === 1 ? " despesa em aberto" : " despesas em aberto") }
+        ].filter(function(x){ return x.valor !== 0; });
+        var deltaSaldo = r.saldo - ant.saldo;
+        var root = $("modal-root");
+        root.innerHTML = '<div class="modal-veil" id="mes-fluxo-veil"><div class="modal modal-mes" role="dialog" aria-label="Detalhes de ' + esc(nomeMes(mk)) + '">' +
+          '<button class="btn small ghost fechar-topo" type="button" data-fechar-mes-fluxo="1">Voltar</button>' +
+          '<h3>' + esc(nomeMes(mk).charAt(0).toUpperCase() + nomeMes(mk).slice(1)) + '</h3>' +
+          '<p class="mini">Recebido e pago contam pelo dia do pagamento. Em aberto conta pelo vencimento.</p>' +
+          (semMovimento ? '<p class="empty">Nenhum lançamento neste mês. Os números abaixo ficam zerados, sem valor inventado.</p>' : '') +
+          '<div class="kpi-grid">' +
+            kpi("Recebido no mês", fmtBRL(r.recebido), r.qtdRecebido + (r.qtdRecebido === 1 ? " conta recebida" : " contas recebidas")) +
+            kpi("Pago no mês", fmtBRL(r.pago), r.qtdPago + (r.qtdPago === 1 ? " conta paga" : " contas pagas")) +
+            kpi("Saldo de caixa do mês", fmtBRL(r.saldo), "recebido menos pago") +
+            kpi("Comparado ao mês anterior", (deltaSaldo > 0 ? "+" : "") + fmtBRL(deltaSaldo), "saldo de " + nomeMes(ant.mk) + ": " + fmtBRL(ant.saldo)) +
+          '</div>' +
+          '<h4 class="mes-secao">Vendas e margem</h4>' + margemHtml +
+          '<h4 class="mes-secao">Gastos no cartão de crédito</h4>' +
+          (cartaoDados.length ? barrasHorizontaisHtml(cartaoDados, fmtBRL)
+            : '<p class="empty">Nenhuma despesa marcada como cartão paga ou vencendo neste mês.</p>') +
+          '<h4 class="mes-secao">Gastos pagos por categoria</h4>' +
+          (r.gastosCategoria.length ? barrasHorizontaisHtml(comDetalhe(r.gastosCategoria), fmtBRL)
+            : '<p class="empty">Nenhum gasto pago neste mês.</p>') +
+          '<h4 class="mes-secao">Receitas recebidas por categoria</h4>' +
+          (r.receitasCategoria.length ? barrasHorizontaisHtml(comDetalhe(r.receitasCategoria), fmtBRL)
+            : '<p class="empty">Nenhuma receita recebida neste mês.</p>') +
+          '<h4 class="mes-secao">Vencendo neste mês, ainda em aberto</h4>' +
+          '<div class="kpi-grid">' +
+            kpi("A receber", fmtBRL(r.receberAberto), r.qtdReceberAberto + (r.qtdReceberAberto === 1 ? " conta em aberto" : " contas em aberto")) +
+            kpi("A pagar", fmtBRL(r.pagarAberto), r.qtdPagarAberto + (r.qtdPagarAberto === 1 ? " conta em aberto" : " contas em aberto")) +
+          '</div>' +
+          '<div class="actions-row" style="margin-top:14px"><button class="btn block" type="button" data-fechar-mes-fluxo="1">Voltar ao Financeiro</button></div>' +
+          '</div></div>';
       }
 
       /* ================= Acesso ================= */
@@ -2203,21 +2469,68 @@
       }
 
       /* ================= Ações: contas ================= */
+      function atualizarFormaConta(){
+        var cartao = $("c-cartao").checked, avista = $("c-avista").checked;
+        if (cartao) {
+          $("c-venc").value = proximoDia12(hojeISO());
+          $("c-forma-hint").textContent = "Cartão: fica em aberto e o vencimento já vai para o próximo dia 12 (" + fmtData($("c-venc").value) + "), quando a fatura vence.";
+        } else if (avista) {
+          $("c-forma-hint").textContent = "À vista: já entra como paga/recebida hoje, direto em Recebidos e pagos por mês.";
+        } else {
+          $("c-forma-hint").textContent = "Sem marcar: conta em aberto com o vencimento escolhido, como boleto ou despesa a prazo.";
+        }
+      }
+      $("c-cartao").addEventListener("change", function(){
+        if ($("c-cartao").checked) $("c-avista").checked = false;
+        atualizarFormaConta();
+      });
+      $("c-avista").addEventListener("change", function(){
+        if ($("c-avista").checked) $("c-cartao").checked = false;
+        atualizarFormaConta();
+      });
       $("form-conta").addEventListener("submit", function(ev){
         ev.preventDefault();
-        var dados = {
+        var forma = $("c-cartao").checked ? "cartao" : $("c-avista").checked ? "a-vista" : "";
+        var dados = montarContaManual({
           tipo: $("c-tipo").value,
           descricao: $("c-desc").value.trim(),
           valor: numSimples($("c-valor").value),
           vencimento: $("c-venc").value || hojeISO(),
-          categoria: $("c-cat").value.trim(),
-          status: "pendente", dataPagamento: "", origem: "manual", clienteId: ""
-        };
+          categoria: $("c-cat").value.trim()
+        }, forma, hojeISO());
         if (!dados.descricao || dados.valor <= 0) { toast("Preencha a descrição e um valor maior que zero."); return; }
         db.collection("contas").add(dados).then(function(){
           $("c-desc").value = ""; $("c-valor").value = ""; $("c-cat").value = "";
-          toast("Conta lançada.");
+          $("c-cartao").checked = false; $("c-avista").checked = false;
+          $("c-venc").value = hojeISO(); atualizarFormaConta();
+          toast(forma === "a-vista" ? "Conta lançada como paga/recebida." : "Conta lançada.");
         }).catch(function(){ toast("Erro ao lançar a conta."); });
+      });
+      $("btn-fluxo-periodo").addEventListener("click", function(){
+        S.fluxoTudo = !S.fluxoTudo;
+        renderFinanceiro();
+      });
+      $("btn-cartao-pago").addEventListener("click", function(){
+        var abertas = contasCartaoAbertas(S.contas);
+        if (!abertas.length) { toast("Nenhuma despesa de cartão em aberto."); return; }
+        confirmar("Marcar cartão como pago?",
+          "Serão marcadas como pagas " + abertas.length + (abertas.length === 1 ? " despesa" : " despesas") +
+          " de cartão em aberto, total de " + fmtBRL(soma(abertas)) +
+          ". Contas que não são cartão não serão tocadas.",
+          "Cartão pago", function(){
+            var btn = $("btn-cartao-pago"); btn.disabled = true;
+            var batch = db.batch();
+            abertas.forEach(function(c){
+              batch.set(db.collection("contas").doc(c.id), { status:"pago", dataPagamento:hojeISO() }, { merge:true });
+            });
+            batch.commit().then(function(){
+              btn.disabled = false;
+              toast("Cartão marcado como pago: " + abertas.length + (abertas.length === 1 ? " despesa baixada." : " despesas baixadas."));
+            }).catch(function(){
+              btn.disabled = false;
+              toast("Erro ao baixar o cartão. Tente de novo.");
+            });
+          });
       });
 
       /* ================= Cliques delegados ================= */
@@ -2268,6 +2581,15 @@
           return;
         }
         if (alvo("data-fechar-vendas-cliente") || t.id === "vendas-cliente-veil") {
+          $("modal-root").innerHTML = "";
+          return;
+        }
+        var fm = alvo("data-fluxo-mes");
+        if (fm) {
+          abrirMesFluxo(fm.getAttribute("data-fluxo-mes"));
+          return;
+        }
+        if (alvo("data-fechar-mes-fluxo") || t.id === "mes-fluxo-veil") {
           $("modal-root").innerHTML = "";
           return;
         }
