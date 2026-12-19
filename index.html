@@ -586,6 +586,11 @@
                   <input class="input" id="c-cat" type="text" placeholder="Ex.: Insumos, Combustível" />
                 </div>
               </div>
+              <div class="row2">
+                <label class="checkline"><input type="checkbox" id="c-cartao" /> Cartão</label>
+                <label class="checkline"><input type="checkbox" id="c-avista" /> À vista</label>
+              </div>
+              <p class="hint" id="c-forma-hint">Sem marcar: conta em aberto com o vencimento escolhido, como boleto ou despesa a prazo.</p>
               <button class="btn block" type="submit">Lançar conta</button>
             </form>
           </div>
@@ -594,7 +599,10 @@
             <div id="contas-receber"></div>
           </div>
           <div class="card">
-            <h3>A pagar <span class="badge bad" id="fin-pag-total"></span></h3>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+              <h3 style="margin:0">A pagar <span class="badge bad" id="fin-pag-total"></span></h3>
+              <button class="btn small soft" type="button" id="btn-cartao-pago" style="margin-left:auto">Cartão pago</button>
+            </div>
             <div id="contas-pagar"></div>
           </div>
           <div class="card">
@@ -1114,8 +1122,9 @@
         var t = nomeMes(key);
         return t.charAt(0).toUpperCase() + t.slice(1);
       }
-      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe){
+      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe, opcoes){
         if (!itens.length) return "";
+        opcoes = opcoes || {};
         var grupos = {}, ordem = [];
         itens.forEach(function(it){
           var k = mesKey(dataDe(it));
@@ -1123,23 +1132,77 @@
           if (!grupos[k]) { grupos[k] = []; ordem.push(k); }
           grupos[k].push(it);
         });
-        ordem.sort(function(a,b){ if (a === "sem-data") return 1; if (b === "sem-data") return -1; return a < b ? 1 : -1; });
+        ordem.sort(function(a,b){
+          if (a === "sem-data") return 1; if (b === "sem-data") return -1;
+          if (opcoes.crescente) return a < b ? -1 : 1;
+          return a < b ? 1 : -1;
+        });
         var atual = mesAtual();
+        var padraoAberto = ordem[0];
+        if (opcoes.abrirAtualOuProximo) {
+          // Mês atual aberto; sem conta no mês atual, abre o próximo mês com
+          // vencimento; se só houver meses passados, abre o mais recente deles.
+          var futuros = ordem.filter(function(k){ return k !== "sem-data" && k >= atual; });
+          padraoAberto = futuros.length ? futuros[0] : ordem.filter(function(k){ return k !== "sem-data"; }).pop() || ordem[0];
+        } else if (ordem.indexOf(atual) !== -1) {
+          padraoAberto = atual;
+        }
         return ordem.map(function(k){
           var chave = listaId + ":" + k;
           var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
             ? S.mesesAbertos[chave]
-            : (k === atual || (ordem.indexOf(atual) === -1 && k === ordem[0]));
+            : (k === padraoAberto);
           var g = grupos[k];
           var resumo = resumoDe ? resumoDe(g) : "";
+          var selo = opcoes.seloDe ? opcoes.seloDe(g) : "";
+          var unidade = opcoes.unidade || ["lançamento", "lançamentos"];
           var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
             '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
-            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' +
-            '<span class="mes-resumo">' + resumo + '<small>' + g.length + (g.length === 1 ? " lançamento" : " lançamentos") + '</small></span></button>';
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' + selo +
+            '<span class="mes-resumo">' + resumo + '<small>' + g.length + " " + (g.length === 1 ? unidade[0] : unidade[1]) + '</small></span></button>';
           if (aberto) h += '<div class="mes-itens">' + g.map(linhaDe).join("") + '</div>';
           return h + '</div>';
         }).join("");
       }
+      /* FINANCEIRO-CARTAO-INICIO */
+      /* Próximo dia 12: antes do dia 12, vence dia 12 deste mês; no dia 12 ou
+         depois, vence dia 12 do mês seguinte (a fatura do dia 12 já fechou). */
+      function proximoDia12(iso){
+        var p = String(iso || "").split("-");
+        var ano = +p[0], mes = +p[1], dia = +p[2];
+        if (!ano || !mes || !dia) return iso;
+        if (dia >= 12) { mes++; if (mes > 12) { mes = 1; ano++; } }
+        return ano + "-" + pad(mes) + "-12";
+      }
+      /* Monta a conta manual conforme a marcação: cartão fica em aberto
+         vencendo no próximo dia 12; à vista já entra paga/recebida hoje;
+         sem marcação, conta em aberto normal, como antes. */
+      function montarContaManual(base, forma, hoje){
+        var dados = {
+          tipo: base.tipo, descricao: base.descricao, valor: base.valor,
+          vencimento: base.vencimento, categoria: base.categoria,
+          status: "pendente", dataPagamento: "", origem: "manual", clienteId: "",
+          formaPagamento: forma || ""
+        };
+        if (forma === "cartao") {
+          dados.vencimento = proximoDia12(hoje);
+        } else if (forma === "a-vista") {
+          dados.status = "pago"; dados.dataPagamento = hoje; dados.vencimento = hoje;
+        }
+        return dados;
+      }
+      /* Só despesas (a pagar) em aberto marcadas como cartão. Conta antiga,
+         sem marcação, nunca entra aqui. */
+      function contasCartaoAbertas(contas){
+        return (contas || []).filter(function(c){
+          return c.tipo === "pagar" && c.status !== "pago" && c.formaPagamento === "cartao";
+        });
+      }
+      function seloVencidas(grupo, hoje){
+        var n = (grupo || []).filter(function(c){ return c.vencimento && c.vencimento < hoje; }).length;
+        return n ? ' <span class="badge bad">' + n + (n === 1 ? " vencida" : " vencidas") + '</span>' : "";
+      }
+      /* FINANCEIRO-CARTAO-FIM */
       function itensDaVenda(v){
         if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
         // Venda antiga, de um item só, já lançada antes da venda com vários itens.
@@ -1711,8 +1774,10 @@
           var status = c.status === "pago"
             ? '<span class="badge ok">' + (c.tipo === "receber" ? "recebido" : "pago") + (c.dataPagamento ? " em " + fmtData(c.dataPagamento) : "") + '</span>'
             : (c.vencimento < hoje ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">em aberto</span>');
+          var forma = c.formaPagamento === "cartao" ? ' <span class="badge soft">cartão</span>'
+            : c.formaPagamento === "a-vista" ? ' <span class="badge gray">à vista</span>' : "";
           var h = '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div>' +
-            '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + '</div></div>' +
+            '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + forma + '</div></div>' +
             '<div class="val">' + fmtBRL(c.valor) + '</div></div>';
           if (acoes) {
             h += '<div class="actions-row" style="margin:0 0 10px">';
@@ -1726,8 +1791,20 @@
         var pag = contasPendentes("pagar").slice().sort(function(a,b){ return a.vencimento < b.vencimento ? -1 : 1; });
         $("fin-rec-total").textContent = fmtBRL(soma(rec));
         $("fin-pag-total").textContent = fmtBRL(soma(pag));
-        $("contas-receber").innerHTML = rec.length ? rec.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
-        $("contas-pagar").innerHTML = pag.length ? pag.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
+        var opcoesAbertas = {
+          crescente: true, abrirAtualOuProximo: true, unidade: ["conta", "contas"],
+          seloDe: function(g){ return seloVencidas(g, hojeISO()); }
+        };
+        $("contas-receber").innerHTML = rec.length
+          ? listaPorMes("contas-receber", rec, function(c){ return c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){ return fmtBRL(soma(g)); }, opcoesAbertas)
+          : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
+        $("contas-pagar").innerHTML = pag.length
+          ? listaPorMes("contas-pagar", pag, function(c){ return c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){ return fmtBRL(soma(g)); }, opcoesAbertas)
+          : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
         var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; });
         $("contas-pagas").innerHTML = pagas.length
           ? listaPorMes("contas-pagas", pagas, function(c){ return c.dataPagamento || c.vencimento; },
@@ -2203,21 +2280,64 @@
       }
 
       /* ================= Ações: contas ================= */
+      function atualizarFormaConta(){
+        var cartao = $("c-cartao").checked, avista = $("c-avista").checked;
+        if (cartao) {
+          $("c-venc").value = proximoDia12(hojeISO());
+          $("c-forma-hint").textContent = "Cartão: fica em aberto e o vencimento já vai para o próximo dia 12 (" + fmtData($("c-venc").value) + "), quando a fatura vence.";
+        } else if (avista) {
+          $("c-forma-hint").textContent = "À vista: já entra como paga/recebida hoje, direto em Recebidos e pagos por mês.";
+        } else {
+          $("c-forma-hint").textContent = "Sem marcar: conta em aberto com o vencimento escolhido, como boleto ou despesa a prazo.";
+        }
+      }
+      $("c-cartao").addEventListener("change", function(){
+        if ($("c-cartao").checked) $("c-avista").checked = false;
+        atualizarFormaConta();
+      });
+      $("c-avista").addEventListener("change", function(){
+        if ($("c-avista").checked) $("c-cartao").checked = false;
+        atualizarFormaConta();
+      });
       $("form-conta").addEventListener("submit", function(ev){
         ev.preventDefault();
-        var dados = {
+        var forma = $("c-cartao").checked ? "cartao" : $("c-avista").checked ? "a-vista" : "";
+        var dados = montarContaManual({
           tipo: $("c-tipo").value,
           descricao: $("c-desc").value.trim(),
           valor: numSimples($("c-valor").value),
           vencimento: $("c-venc").value || hojeISO(),
-          categoria: $("c-cat").value.trim(),
-          status: "pendente", dataPagamento: "", origem: "manual", clienteId: ""
-        };
+          categoria: $("c-cat").value.trim()
+        }, forma, hojeISO());
         if (!dados.descricao || dados.valor <= 0) { toast("Preencha a descrição e um valor maior que zero."); return; }
         db.collection("contas").add(dados).then(function(){
           $("c-desc").value = ""; $("c-valor").value = ""; $("c-cat").value = "";
-          toast("Conta lançada.");
+          $("c-cartao").checked = false; $("c-avista").checked = false;
+          $("c-venc").value = hojeISO(); atualizarFormaConta();
+          toast(forma === "a-vista" ? "Conta lançada como paga/recebida." : "Conta lançada.");
         }).catch(function(){ toast("Erro ao lançar a conta."); });
+      });
+      $("btn-cartao-pago").addEventListener("click", function(){
+        var abertas = contasCartaoAbertas(S.contas);
+        if (!abertas.length) { toast("Nenhuma despesa de cartão em aberto."); return; }
+        confirmar("Marcar cartão como pago?",
+          "Serão marcadas como pagas " + abertas.length + (abertas.length === 1 ? " despesa" : " despesas") +
+          " de cartão em aberto, total de " + fmtBRL(soma(abertas)) +
+          ". Contas que não são cartão não serão tocadas.",
+          "Cartão pago", function(){
+            var btn = $("btn-cartao-pago"); btn.disabled = true;
+            var batch = db.batch();
+            abertas.forEach(function(c){
+              batch.set(db.collection("contas").doc(c.id), { status:"pago", dataPagamento:hojeISO() }, { merge:true });
+            });
+            batch.commit().then(function(){
+              btn.disabled = false;
+              toast("Cartão marcado como pago: " + abertas.length + (abertas.length === 1 ? " despesa baixada." : " despesas baixadas."));
+            }).catch(function(){
+              btn.disabled = false;
+              toast("Erro ao baixar o cartão. Tente de novo.");
+            });
+          });
       });
 
       /* ================= Cliques delegados ================= */
