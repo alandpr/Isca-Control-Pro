@@ -198,6 +198,50 @@
       .kv{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-size:15px; }
       .kv:first-of-type{ border-top:0; }
       .kv span{ color:var(--ink2); } .kv b{ text-align:right; }
+      .mes-grupo{ border-top:1px solid var(--line); }
+      .mes-grupo:first-of-type{ border-top:0; }
+      .mes-cab{ width:100%; display:flex; align-items:center; gap:10px; background:none; border:0; font:inherit; cursor:pointer; color:var(--ink); text-align:left; padding:12px 2px; min-height:48px; }
+      .mes-cab .mes-nome{ font-weight:700; text-transform:capitalize; }
+      .mes-cab .mes-resumo{ margin-left:auto; text-align:right; font-weight:700; white-space:nowrap; }
+      .mes-cab .mes-resumo small{ display:block; font-weight:500; color:var(--ink3); font-size:12px; }
+      .mes-cab .mes-seta{ color:var(--ink3); font-weight:700; transition:transform .15s ease; }
+      .mes-cab.aberto .mes-seta{ transform:rotate(90deg); }
+      .mes-itens{ padding-bottom:6px; }
+      .cart-item{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+      .cart-item .grow{ flex:1; min-width:0; }
+      .chart-grid{ display:grid; grid-template-columns:1fr; gap:14px; }
+      @media (min-width:760px){ .chart-grid{ grid-template-columns:1fr 1fr; } }
+      .chart-box{ border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--card2); min-width:0; }
+      .chart-box h4{ margin:0 0 2px; font-family:"Barlow Condensed","Barlow",sans-serif; font-size:20px; font-weight:700; }
+      .chart-box .hint{ margin:0 0 10px; }
+      .pie-wrap{ display:flex; gap:14px; align-items:center; }
+      .pie-svg{ width:128px; height:128px; flex:0 0 auto; }
+      .legend{ flex:1; min-width:0; }
+      .legend-row{ display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-top:1px solid var(--line); }
+      .legend-row:first-of-type{ border-top:0; }
+      .dot-cor{ width:12px; height:12px; border-radius:3px; margin-top:4px; flex:0 0 auto; }
+      .legend-row .grow{ flex:1; min-width:0; }
+      .legend-row .t{ font-weight:600; }
+      .legend-row .s{ font-size:13px; color:var(--ink2); }
+      .hbar-head{ display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+      .hbar-head .t{ font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .hbar-head .v{ font-weight:700; white-space:nowrap; }
+      .hbar-track{ height:10px; background:var(--line); border-radius:99px; overflow:hidden; margin:3px 0 10px; }
+      .hbar-fill{ height:100%; border-radius:99px; min-width:2px; }
+      .hbar-btn{ display:block; width:100%; background:none; border:0; padding:5px 6px; margin:0 -6px; font:inherit; color:inherit; text-align:left; cursor:pointer; border-radius:10px; }
+      .hbar-btn:active{ background:var(--brand-soft); }
+      .hbar-btn .hbar-head .t::after{ content:" ›"; color:var(--ink3); font-weight:700; }
+      .modal-vendas{ max-height:92dvh; overflow-y:auto; }
+      .modal-vendas .resumo-cliente{ color:var(--ink2); margin:0 0 8px; font-size:14.5px; }
+      .modal-vendas .fechar-topo{ float:right; }
+      .col-chart{ display:flex; align-items:flex-end; gap:8px; height:158px; padding-top:6px; }
+      .col-item{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+      .col-val{ font-size:11px; font-weight:700; text-align:center; line-height:1.15; margin-bottom:4px; word-break:break-word; }
+      .col-bar{ width:100%; max-width:44px; background:var(--brand); border-radius:8px 8px 0 0; min-height:3px; }
+      .col-lab{ font-size:12px; color:var(--ink2); text-transform:capitalize; margin-top:5px; text-align:center; }
+      .saida-prod{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--line); font-weight:600; }
+      .saida-prod:first-of-type{ border-top:0; }
+      .saida-det{ font-size:13.5px; color:var(--ink2); padding:2px 0 2px 12px; }
     </style>
   </head>
   <body>
@@ -300,6 +344,10 @@
             <div class="stat"><div class="k">Estoque baixo</div><div class="v" id="st-baixo">0</div><div class="d">produtos no mínimo ou abaixo</div></div>
           </div>
           <div class="card">
+            <h3>Gráficos do negócio</h3>
+            <div id="dash-graficos"></div>
+          </div>
+          <div class="card">
             <h3>Vencimentos próximos</h3>
             <div id="dash-venc"></div>
           </div>
@@ -308,7 +356,8 @@
             <div id="dash-baixo"></div>
           </div>
           <div class="card">
-            <h3>Últimas vendas</h3>
+            <h3>Vendas por mês</h3>
+            <p class="hint">Mês atual aberto, com o total vendido no mês. Toque num mês anterior para abrir.</p>
             <div id="dash-vendas"></div>
           </div>
         </section>
@@ -318,6 +367,11 @@
           <h2>Estoque</h2>
           <p class="sub">Separado por local: o que está na empresa e o que está consignado em cada pesqueiro.</p>
           <div id="estoque-locais"></div>
+          <div class="card">
+            <h3>Saída da empresa por dia</h3>
+            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro e venda feita direto da empresa; venda consignada no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
+            <div id="saidas-dia"></div>
+          </div>
           <div class="card">
             <h3>Movimentar estoque</h3>
             <form id="form-mov">
@@ -355,7 +409,8 @@
             </form>
           </div>
           <div class="card">
-            <h3>Últimas movimentações</h3>
+            <h3>Movimentações por mês</h3>
+            <p class="hint">Mês atual aberto. Toque num mês anterior para ver os lançamentos dele.</p>
             <div id="mov-lista"></div>
           </div>
           <div class="card">
@@ -413,14 +468,18 @@
               </div>
               <div class="row2">
                 <div class="field">
-                  <label for="v-qtd">Quantidade</label>
-                  <input class="input" id="v-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+                  <label for="v-qtd">Quantidade do item</label>
+                  <input class="input" id="v-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" />
                 </div>
                 <div class="field">
                   <label for="v-preco">Preço unitário (R$)</label>
-                  <input class="input" id="v-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                  <input class="input" id="v-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
                 </div>
               </div>
+              <button class="btn soft block" type="button" id="btn-add-item">+ Adicionar este item à venda</button>
+              <p class="hint">Para vender vários produtos numa venda só: escolha o produto, a quantidade e o preço, toque em “Adicionar este item” e repita com o próximo. Se for um produto só, pode registrar direto, sem adicionar.</p>
+              <div id="v-carrinho"></div>
+              <hr class="divider" />
               <div class="field">
                 <label for="v-forma">Pagamento</label>
                 <select class="input" id="v-forma">
@@ -436,7 +495,7 @@
                 <label>Total da venda</label>
                 <div class="qtd" id="v-total">R$ 0,00</div>
               </div>
-              <button class="btn block" type="submit">Registrar venda</button>
+              <button class="btn block" type="submit" id="btn-venda">Registrar venda</button>
             </form>
           </div>
           <div class="card">
@@ -539,7 +598,8 @@
             <div id="contas-pagar"></div>
           </div>
           <div class="card">
-            <h3>Recebidos e pagos (recentes)</h3>
+            <h3>Recebidos e pagos por mês</h3>
+            <p class="hint">Mês atual aberto. Toque num mês anterior para ver os lançamentos dele.</p>
             <div id="contas-pagas"></div>
           </div>
         </section>
@@ -703,7 +763,11 @@
         pinFormForcado: false, // mostrar o formulário de PIN mesmo já sendo admin (criar/trocar)
         listenerGen: 0,
         unsubs: [],
-        seedTentado: false
+        seedTentado: false,
+        carrinhoVenda: [],     // itens da venda em montagem (só nesta tela, nada gravado até registrar)
+        mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
+        graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
+        salvandoVenda: false
       };
 
       var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
@@ -915,15 +979,15 @@
           S.estoque = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("vendas").orderBy("data","desc").limit(60).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("vendas").orderBy("data","desc").limit(1000).onSnapshot(function(snap){
           S.vendas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(300).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(1000).onSnapshot(function(snap){
           S.contas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
-        S.unsubs.push(db.collection("movimentacoes").orderBy("criadoEm","desc").limit(25).onSnapshot(function(snap){
+        S.unsubs.push(db.collection("movimentacoes").orderBy("criadoEm","desc").limit(1000).onSnapshot(function(snap){
           S.movs = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
@@ -1043,6 +1107,342 @@
       }
 
       /* ================= Painel ================= */
+      /* Agrupa lançamentos por mês/ano: mês atual (ou o mais recente) aberto,
+         meses anteriores recolhidos. Só apresentação: nenhum dado é alterado. */
+      function tituloMes(key){
+        if (!/^\d{4}-\d{2}$/.test(key || "")) return "Sem data";
+        var t = nomeMes(key);
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      }
+      function listaPorMes(listaId, itens, dataDe, linhaDe, resumoDe){
+        if (!itens.length) return "";
+        var grupos = {}, ordem = [];
+        itens.forEach(function(it){
+          var k = mesKey(dataDe(it));
+          if (!/^\d{4}-\d{2}$/.test(k)) k = "sem-data";
+          if (!grupos[k]) { grupos[k] = []; ordem.push(k); }
+          grupos[k].push(it);
+        });
+        ordem.sort(function(a,b){ if (a === "sem-data") return 1; if (b === "sem-data") return -1; return a < b ? 1 : -1; });
+        var atual = mesAtual();
+        return ordem.map(function(k){
+          var chave = listaId + ":" + k;
+          var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
+            ? S.mesesAbertos[chave]
+            : (k === atual || (ordem.indexOf(atual) === -1 && k === ordem[0]));
+          var g = grupos[k];
+          var resumo = resumoDe ? resumoDe(g) : "";
+          var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
+            '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(tituloMes(k)) + '</span>' +
+            '<span class="mes-resumo">' + resumo + '<small>' + g.length + (g.length === 1 ? " lançamento" : " lançamentos") + '</small></span></button>';
+          if (aberto) h += '<div class="mes-itens">' + g.map(linhaDe).join("") + '</div>';
+          return h + '</div>';
+        }).join("");
+      }
+      function itensDaVenda(v){
+        if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
+        // Venda antiga, de um item só, já lançada antes da venda com vários itens.
+        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit }];
+      }
+
+
+      /* GRAFICOS-SAIDAS-INICIO */
+      var CORES_GRAFICO = ["#0b5b45", "#cf4a1c", "#e0a100", "#2563eb", "#7c3aed", "#0e7490", "#be185d", "#65a30d"];
+      function agregarProdutosVendidos(vendas){
+        var mapa = {};
+        (vendas || []).forEach(function(v){
+          itensDaVenda(v).forEach(function(i){
+            var qtd = Number(i.qtd) || 0;
+            if (qtd <= 0) return;
+            var chave = i.produtoId || i.produtoNome || "sem-produto";
+            if (!mapa[chave]) mapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0 };
+            mapa[chave].qtd += qtd;
+            mapa[chave].valor += (i.subtotal != null ? Number(i.subtotal) || 0 : qtd * (Number(i.precoUnit) || 0));
+          });
+        });
+        var lista = Object.keys(mapa).map(function(k){ return mapa[k]; })
+          .sort(function(a,b){ return b.qtd - a.qtd || b.valor - a.valor; });
+        if (lista.length > 6) {
+          var resto = lista.slice(6);
+          lista = lista.slice(0, 6);
+          lista.push({ produtoId:"", nome:"Outros produtos",
+            qtd:resto.reduce(function(s,x){ return s + x.qtd; }, 0),
+            valor:resto.reduce(function(s,x){ return s + x.valor; }, 0) });
+        }
+        return lista;
+      }
+      function agregarFaturamentoClientes(vendas){
+        var mapa = {};
+        (vendas || []).forEach(function(v){
+          var chave = v.clienteId || v.clienteNome || "sem-cliente";
+          if (!mapa[chave]) mapa[chave] = { chave:chave, chaves:[chave], nome:v.clienteNome || "Cliente removido", valor:0, vendas:0 };
+          mapa[chave].valor += Number(v.total) || 0;
+          mapa[chave].vendas += 1;
+        });
+        var lista = Object.keys(mapa).map(function(k){ return mapa[k]; })
+          .filter(function(x){ return x.valor > 0; })
+          .sort(function(a,b){ return b.valor - a.valor; });
+        if (lista.length > 5) {
+          var resto = lista.slice(5);
+          lista = lista.slice(0, 5);
+          lista.push({ chave:"outros-clientes", nome:"Outros clientes",
+            chaves:resto.reduce(function(a,x){ return a.concat(x.chaves); }, []),
+            valor:resto.reduce(function(s,x){ return s + x.valor; }, 0),
+            vendas:resto.reduce(function(s,x){ return s + x.vendas; }, 0) });
+        }
+        return lista;
+      }
+      function agregarVendasMeses(vendas, hoje){
+        var p = String(hoje || "").split("-");
+        var ano = +p[0], mes = +p[1];
+        var meses = [];
+        for (var i = 5; i >= 0; i--) {
+          var d = new Date(ano, mes - 1 - i, 1);
+          meses.push({ chave:d.getFullYear() + "-" + (d.getMonth() + 1 < 10 ? "0" : "") + (d.getMonth() + 1), valor:0, vendas:0 });
+        }
+        (vendas || []).forEach(function(v){
+          var k = String(v.data || "").slice(0, 7);
+          var alvo = meses.find(function(m){ return m.chave === k; });
+          if (alvo) { alvo.valor += Number(v.total) || 0; alvo.vendas += 1; }
+        });
+        return meses;
+      }
+      function agregarEstoqueLocais(estoque, locs){
+        return (locs || []).map(function(l){
+          var qtd = (estoque || []).filter(function(e){ return e.localId === l.id; })
+            .reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+          return { id:l.id, nome:l.nome, qtd:qtd };
+        }).filter(function(x){ return x.qtd > 0; })
+          .sort(function(a,b){ return b.qtd - a.qtd; });
+      }
+      /* Saída líquida da empresa por dia, a partir das movimentações:
+         + transferência empresa -> pesqueiro
+         + venda feita a partir da empresa
+         - devolução pesqueiro -> empresa
+         - estorno de venda voltando para a empresa
+         Venda consignada no pesqueiro (deId != empresa) não entra, para não
+         contar duas vezes o que já saiu na transferência. Perda, ajuste e
+         entrada também não são saída para pesqueiro e ficam de fora. */
+      function saidasEmpresaPorDia(movs){
+        var dias = {};
+        (movs || []).forEach(function(m){
+          var qtd = Number(m.qtd) || 0;
+          if (!qtd || !/^\d{4}-\d{2}-\d{2}$/.test(m.data || "")) return;
+          var sinal = 0, destino = "", rotulo = "";
+          if (m.tipo === "transferencia" && m.deId === "empresa" && m.paraId && m.paraId !== "empresa") {
+            sinal = 1; destino = m.paraNome || "Pesqueiro"; rotulo = "transferência";
+          } else if (m.tipo === "venda" && m.deId === "empresa") {
+            sinal = 1; rotulo = "venda direta da empresa";
+            destino = /^Venda para /.test(m.obs || "") ? String(m.obs).slice(11) : "Venda direta";
+          } else if (m.tipo === "devolucao" && m.paraId === "empresa") {
+            sinal = -1; destino = m.deNome || "Pesqueiro"; rotulo = "devolução";
+          } else if (m.tipo === "cancelamento" && m.paraId === "empresa") {
+            sinal = -1; destino = "Estorno de venda"; rotulo = "estorno";
+          } else {
+            return;
+          }
+          if (!dias[m.data]) dias[m.data] = { data:m.data, total:0, produtos:{}, detalhes:{} };
+          var dia = dias[m.data];
+          var chaveProd = m.produtoId || m.produtoNome || "sem-produto";
+          if (!dia.produtos[chaveProd]) dia.produtos[chaveProd] = { produtoId:m.produtoId || "", nome:m.produtoNome || "Produto removido", qtd:0 };
+          dia.produtos[chaveProd].qtd += sinal * qtd;
+          dia.total += sinal * qtd;
+          var chaveDet = destino + "|" + chaveProd + "|" + rotulo;
+          if (!dia.detalhes[chaveDet]) dia.detalhes[chaveDet] = { destino:destino, produtoNome:m.produtoNome || "Produto removido", rotulo:rotulo, qtd:0 };
+          dia.detalhes[chaveDet].qtd += sinal * qtd;
+        });
+        return Object.keys(dias).sort().reverse().map(function(data){
+          var dia = dias[data];
+          return { data:data, total:dia.total,
+            produtos:Object.keys(dia.produtos).map(function(k){ return dia.produtos[k]; })
+              .sort(function(a,b){ return b.qtd - a.qtd; }),
+            detalhes:Object.keys(dia.detalhes).map(function(k){ return dia.detalhes[k]; })
+              .sort(function(a,b){ return a.destino < b.destino ? -1 : a.destino > b.destino ? 1 : b.qtd - a.qtd; }) };
+        });
+      }
+      /* Vendas de um cliente do gráfico, da mais recente para a mais antiga.
+         Aceita as chaves de "Outros clientes" para listar as vendas de todos
+         os clientes agrupados naquela barra. Só leitura: nada é alterado. */
+      function vendasDoClienteGrafico(cliente, vendas){
+        var chaves = (cliente && cliente.chaves && cliente.chaves.length) ? cliente.chaves
+          : [cliente ? cliente.chave : ""];
+        return (vendas || []).filter(function(v){
+          var chave = v.clienteId || v.clienteNome || "sem-cliente";
+          return chaves.indexOf(chave) !== -1;
+        }).slice().sort(function(a,b){
+          var da = String(a.data || ""), db = String(b.data || "");
+          if (da !== db) return da < db ? 1 : -1;
+          return 0;
+        });
+      }
+      /* Na aba Estoque, pesqueiro zerado não aparece; só aparece quem tem
+         estoque. A empresa aparece sempre. Só apresentação: o cliente
+         continua existindo e visível nas outras telas. */
+      function localEstoqueVisivel(localId, estoque){
+        if (localId === "empresa") return true;
+        var total = (estoque || []).filter(function(e){ return e.localId === localId; })
+          .reduce(function(s,e){ return s + (Number(e.qtd) || 0); }, 0);
+        return total !== 0;
+      }
+      /* GRAFICOS-SAIDAS-FIM */
+
+      function barrasHorizontaisHtml(dados, formatar){
+        if (!dados.length) return '<p class="empty">Ainda não há dados para este gráfico.</p>';
+        var max = Math.max.apply(null, dados.map(function(d){ return Math.abs(d.valor); }).concat([1]));
+        return dados.map(function(d, idx){
+          var pct = Math.round(Math.abs(d.valor) / max * 100);
+          var conteudo = '<div class="hbar-head"><span class="t">' + esc(d.rotulo) + '</span><span class="v">' + esc(formatar(d.valor)) + '</span></div>' +
+            (d.detalhe ? '<div class="mini">' + esc(d.detalhe) + '</div>' : '') +
+            '<div class="hbar-track"><div class="hbar-fill" style="width:' + pct + '%;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div></div>';
+          if (d.indiceCliente != null) {
+            return '<button type="button" class="hbar-btn" data-vendas-cliente="' + d.indiceCliente +
+              '" aria-label="Ver vendas de ' + esc(d.rotulo) + '">' + conteudo + '</button>';
+          }
+          return '<div>' + conteudo + '</div>';
+        }).join("");
+      }
+      function renderGraficos(){
+        var box = $("dash-graficos");
+        if (!box) return;
+        var produtos = agregarProdutosVendidos(S.vendas);
+        var totalQtd = produtos.reduce(function(s,x){ return s + x.qtd; }, 0);
+        var pizza;
+        if (!totalQtd) {
+          pizza = '<p class="empty">Nenhuma venda registrada ainda. Assim que houver venda, os produtos mais vendidos aparecem aqui.</p>';
+        } else {
+          var ang = -90, fatias = "";
+          produtos.forEach(function(x, idx){
+            var varredura = x.qtd / totalQtd * 360;
+            var cor = CORES_GRAFICO[idx % CORES_GRAFICO.length];
+            if (produtos.length === 1) {
+              fatias += '<circle cx="60" cy="60" r="52" fill="' + cor + '"></circle>';
+            } else {
+              var a1 = ang * Math.PI / 180, a2 = (ang + varredura) * Math.PI / 180;
+              var x1 = 60 + 52 * Math.cos(a1), y1 = 60 + 52 * Math.sin(a1);
+              var x2 = 60 + 52 * Math.cos(a2), y2 = 60 + 52 * Math.sin(a2);
+              fatias += '<path d="M60 60 L' + x1.toFixed(2) + ' ' + y1.toFixed(2) +
+                ' A52 52 0 ' + (varredura > 180 ? 1 : 0) + ' 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2) +
+                ' Z" fill="' + cor + '" stroke="var(--card2)" stroke-width="2"></path>';
+            }
+            ang += varredura;
+          });
+          pizza = '<div class="pie-wrap"><svg class="pie-svg" viewBox="0 0 120 120" role="img" aria-label="Gráfico de pizza dos produtos mais vendidos">' + fatias + '</svg>' +
+            '<div class="legend">' + produtos.map(function(x, idx){
+              var pct = Math.round(x.qtd / totalQtd * 100);
+              return '<div class="legend-row"><span class="dot-cor" style="background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></span>' +
+                '<div class="grow"><div class="t">' + esc(x.nome) + '</div><div class="s">' + x.qtd + ' pacotes · ' + pct + '% · ' + fmtBRL(x.valor) + '</div></div></div>';
+            }).join("") + '</div></div>' +
+            '<p class="hint">Total vendido: ' + totalQtd + ' pacotes.</p>';
+        }
+        var meses = agregarVendasMeses(S.vendas, hojeISO());
+        var maxMes = Math.max.apply(null, meses.map(function(m){ return m.valor; }).concat([1]));
+        var temVendaMes = meses.some(function(m){ return m.valor > 0; });
+        var colunas = temVendaMes
+          ? '<div class="col-chart">' + meses.map(function(m){
+              var altura = Math.max(3, Math.round(m.valor / maxMes * 104));
+              return '<div class="col-item"><div class="col-val">' + esc(fmtBRL(m.valor)) + '</div>' +
+                '<div class="col-bar" style="height:' + altura + 'px"></div>' +
+                '<div class="col-lab">' + esc(nomeMes(m.chave).split("/")[0].slice(0,3)) + '<br>' + esc(m.chave.split("-")[0]) + '</div></div>';
+            }).join("") + '</div>'
+          : '<p class="empty">Nenhuma venda nos últimos 6 meses.</p>';
+        S.graficoClientes = agregarFaturamentoClientes(S.vendas);
+        var clientes = S.graficoClientes.map(function(c, idx){
+          return { rotulo:c.nome, valor:c.valor, indiceCliente:idx,
+            detalhe:c.vendas + (c.vendas === 1 ? " venda" : " vendas") + " · toque para ver as vendas" };
+        });
+        var estoqueLocais = agregarEstoqueLocais(S.estoque, locais()).map(function(l){
+          return { rotulo:l.nome, valor:l.qtd, detalhe:"" };
+        });
+        box.innerHTML = '<div class="chart-grid">' +
+          '<div class="chart-box"><h4>Produtos mais vendidos</h4><p class="hint">Quantidade de pacotes vendidos, somando todas as vendas lançadas.</p>' + pizza + '</div>' +
+          '<div class="chart-box"><h4>Faturamento por mês</h4><p class="hint">Total das vendas dos últimos 6 meses.</p>' + colunas + '</div>' +
+          '<div class="chart-box"><h4>Faturamento por cliente</h4><p class="hint">Quem mais comprou, pelo total das vendas lançadas. Toque num cliente para ver as vendas dele por data.</p>' +
+            barrasHorizontaisHtml(clientes, fmtBRL) + '</div>' +
+          '<div class="chart-box"><h4>Estoque por local</h4><p class="hint">Pacotes guardados agora na empresa e em cada pesqueiro.</p>' +
+            barrasHorizontaisHtml(estoqueLocais, function(v){ return v + " pacotes"; }) + '</div>' +
+          '</div>';
+      }
+      function abrirVendasClienteGrafico(idx){
+        var cliente = S.graficoClientes[idx];
+        if (!cliente) return;
+        var vendas = vendasDoClienteGrafico(cliente, S.vendas);
+        var total = vendas.reduce(function(s,v){ return s + (Number(v.total) || 0); }, 0);
+        var pacotes = vendas.reduce(function(s,v){
+          return s + itensDaVenda(v).reduce(function(a,i){ return a + (Number(i.qtd) || 0); }, 0);
+        }, 0);
+        var hoje = hojeISO();
+        var linhas = vendas.map(function(v){
+          var itens = itensDaVenda(v);
+          var conta = S.contas.find(function(c){
+            return (v.contaId && c.id === v.contaId) || (v.id && c.vendaId === v.id);
+          });
+          var forma = v.forma === "vista" ? '<span class="badge ok">à vista</span>' : '<span class="badge soft">a prazo</span>';
+          var status = "";
+          if (conta) {
+            if (conta.status === "pago") {
+              status = ' · <span class="badge ok">recebido</span>' + (conta.dataPagamento ? ' em ' + fmtData(conta.dataPagamento) : '');
+            } else if (conta.vencimento && conta.vencimento < hoje) {
+              status = ' · <span class="badge bad">a receber vencido</span> ' + fmtData(conta.vencimento);
+            } else {
+              status = ' · <span class="badge warn">a receber</span>' + (conta.vencimento ? ' até ' + fmtData(conta.vencimento) : '');
+            }
+          }
+          return '<div class="item"><div class="grow">' +
+            '<div class="t">' + fmtData(v.data) + ' ' + forma + status + '</div>' +
+            '<div class="s">' + itens.map(function(i){
+              var sub = i.subtotal != null ? Number(i.subtotal) || 0 : (Number(i.qtd) || 0) * (Number(i.precoUnit) || 0);
+              return esc(i.produtoNome || "Produto removido") + ' · ' + (Number(i.qtd) || 0) + ' un. × ' +
+                fmtBRL(i.precoUnit) + ' = ' + fmtBRL(sub);
+            }).join("<br>") + '</div>' +
+            (cliente.chave === "outros-clientes" ? '<div class="s">' + esc(v.clienteNome || "") + '</div>' : '') +
+            '<div class="s">Saiu de: ' + esc(v.localNome || "") + '</div>' +
+            '</div><div class="val">' + fmtBRL(v.total) + '</div></div>';
+        }).join("");
+        var root = $("modal-root");
+        root.innerHTML = '<div class="modal-veil" id="vendas-cliente-veil"><div class="modal modal-vendas" role="dialog" aria-label="Vendas de ' + esc(cliente.nome) + '">' +
+          '<button class="btn small ghost fechar-topo" type="button" data-fechar-vendas-cliente="1">Voltar</button>' +
+          '<h3>' + esc(cliente.nome) + '</h3>' +
+          '<div class="resumo-cliente">' + vendas.length + (vendas.length === 1 ? " venda" : " vendas") +
+            ' · ' + pacotes + ' pacotes · total ' + fmtBRL(total) + ', da mais recente para a mais antiga.</div>' +
+          (linhas || '<p class="empty">Nenhuma venda lançada para este cliente.</p>') +
+          '<div class="actions-row" style="margin-top:14px"><button class="btn block" type="button" data-fechar-vendas-cliente="1">Voltar</button></div>' +
+          '</div></div>';
+      }
+      function renderSaidasDia(){
+        var box = $("saidas-dia");
+        if (!box) return;
+        var dias = saidasEmpresaPorDia(S.movs).slice(0, 62);
+        if (!dias.length) {
+          box.innerHTML = '<p class="empty">Nenhuma saída da empresa registrada ainda. Transferência para pesqueiro e venda direto da empresa aparecem aqui, somadas por dia.</p>';
+          return;
+        }
+        var hoje = hojeISO();
+        box.innerHTML = dias.map(function(dia, idx){
+          var chave = "saidas:" + dia.data;
+          var aberto = Object.prototype.hasOwnProperty.call(S.mesesAbertos, chave)
+            ? S.mesesAbertos[chave] : idx === 0;
+          var h = '<div class="mes-grupo"><button type="button" class="mes-cab' + (aberto ? " aberto" : "") +
+            '" data-mes-grupo="' + esc(chave) + '" aria-expanded="' + (aberto ? "true" : "false") + '">' +
+            '<span class="mes-seta" aria-hidden="true">›</span><span class="mes-nome">' + esc(fmtData(dia.data)) +
+            (dia.data === hoje ? " · hoje" : "") + '</span>' +
+            '<span class="mes-resumo">' + dia.total + ' pacotes<small>saída líquida da empresa</small></span></button>';
+          if (aberto) {
+            h += '<div class="mes-itens">' +
+              dia.produtos.map(function(p){
+                return '<div class="saida-prod"><span>' + esc(p.nome) + '</span><span>' + p.qtd + ' pacotes</span></div>';
+              }).join("") +
+              '<p class="mini" style="margin:8px 0 2px">Detalhe do dia</p>' +
+              dia.detalhes.map(function(d){
+                return '<div class="saida-det">' + esc(d.destino) + ' · ' + esc(d.produtoNome) + ': ' +
+                  (d.qtd > 0 ? "+" : "") + d.qtd + ' pacotes (' + esc(d.rotulo) + ')</div>';
+              }).join("") + '</div>';
+          }
+          return h + '</div>';
+        }).join("") +
+        '<p class="hint">Mostrando os dias mais recentes com saída da empresa. O histórico completo continua em Movimentações por mês, aqui na aba Estoque.</p>';
+      }
+
       function renderPainel(){
         var mk = mesAtual();
         var recebidas = S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
@@ -1090,11 +1490,23 @@
         } else {
           $("dash-vendas").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
         }
+        renderGraficos();
       }
 
       function linhaVenda(v, comAcoes){
         var forma = v.forma === "vista" ? '<span class="badge ok">à vista</span>' : '<span class="badge soft">a prazo</span>';
-        var h = '<div class="item"><div class="grow"><div class="t">' + esc(v.produtoNome) + ' · ' + v.qtd + ' un.</div>' +
+        var itens = itensDaVenda(v);
+        var titulo, detalheItens = "";
+        if (itens.length > 1) {
+          var qtdTotal = itens.reduce(function(s,i){ return s + (Number(i.qtd) || 0); }, 0);
+          titulo = itens.length + " itens · " + qtdTotal + " un.";
+          detalheItens = '<div class="s">' + itens.map(function(i){
+            return esc(i.produtoNome) + " · " + i.qtd + " un. × " + fmtBRL(i.precoUnit);
+          }).join("<br>") + '</div>';
+        } else {
+          titulo = esc(itens[0].produtoNome) + " · " + itens[0].qtd + " un.";
+        }
+        var h = '<div class="item"><div class="grow"><div class="t">' + titulo + '</div>' + detalheItens +
           '<div class="s">' + esc(v.clienteNome) + ' · saiu de: ' + esc(v.localNome) + ' · ' + fmtData(v.data) + ' ' + forma + '</div></div>' +
           '<div class="val">' + fmtBRL(v.total) + '</div></div>';
         if (comAcoes) {
@@ -1117,6 +1529,7 @@
         var locs = locais();
         var html = "";
         locs.forEach(function(l){
+          if (!localEstoqueVisivel(l.id, S.estoque)) return;
           var itens = S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){
             return { p:p, q:qtdEm(p.id, l.id) };
           });
@@ -1130,6 +1543,7 @@
           html += '</div>';
         });
         $("estoque-locais").innerHTML = html || '<div class="card"><p class="empty">Cadastre produtos e clientes para ver o estoque.</p></div>';
+        renderSaidasDia();
 
         preencherSelect($("mov-produto"), opcoesProdutos());
         preencherSelect($("mov-de"), opcoesLocais());
@@ -1137,7 +1551,7 @@
         ajustarCamposMov();
 
         if (S.movs.length) {
-          $("mov-lista").innerHTML = S.movs.map(function(m){
+          $("mov-lista").innerHTML = listaPorMes("movs", S.movs, function(m){ return m.data; }, function(m){
             var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
             var rota = "";
             if (m.tipo === "entrada") rota = "→ " + esc(m.paraNome || "");
@@ -1147,7 +1561,10 @@
             return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
               '<div class="s">' + rota + ' · ' + fmtData(m.data) + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
               '<div class="val">' + m.qtd + ' <small>pacotes</small></div></div>';
-          }).join("");
+          }, function(g){
+            var pacotes = g.reduce(function(s,m){ return s + (Number(m.qtd) || 0); }, 0);
+            return pacotes + " pacotes";
+          });
         } else {
           $("mov-lista").innerHTML = '<p class="empty">Nenhuma movimentação registrada ainda.</p>';
         }
@@ -1181,8 +1598,11 @@
         atualizarLocalVenda();
         atualizarPrecoVenda(false);
         if (!$("v-venc").value) $("v-venc").value = somarDias(hojeISO(), 7);
+        renderCarrinho();
         if (S.vendas.length) {
-          $("vendas-lista").innerHTML = S.vendas.map(function(v){ return linhaVenda(v, true); }).join("");
+          $("vendas-lista").innerHTML = listaPorMes("vendas", S.vendas, function(v){ return v.data; },
+            function(v){ return linhaVenda(v, true); },
+            function(g){ return fmtBRL(soma(g.map(function(v){ return { valor:v.total }; }))); });
         } else {
           $("vendas-lista").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
         }
@@ -1199,11 +1619,52 @@
         if (p && (forcar || !$("v-preco").value)) $("v-preco").value = p.preco ? String(p.preco) : "";
         atualizarTotalVenda();
       }
-      function atualizarTotalVenda(){
-        var q = numSimples($("v-qtd").value), pr = numSimples($("v-preco").value);
-        $("v-total").textContent = fmtBRL(q * pr);
+      function totalCarrinho(){
+        return Math.round(S.carrinhoVenda.reduce(function(s,i){ return s + i.qtd * i.precoUnit; }, 0) * 100) / 100;
       }
-      $("v-cliente").addEventListener("change", atualizarLocalVenda);
+      function atualizarTotalVenda(){
+        var total;
+        if (S.carrinhoVenda.length) {
+          total = totalCarrinho();
+        } else {
+          total = numSimples($("v-qtd").value) * numSimples($("v-preco").value);
+        }
+        $("v-total").textContent = fmtBRL(total);
+      }
+      function renderCarrinho(){
+        var box = $("v-carrinho");
+        if (!box) return;
+        if (!S.carrinhoVenda.length) { box.innerHTML = ""; atualizarTotalVenda(); return; }
+        var localId = $("v-local").value;
+        box.innerHTML = '<p class="mini" style="margin-top:12px"><strong>Itens desta venda (' + S.carrinhoVenda.length + ')</strong></p>' +
+          S.carrinhoVenda.map(function(i, idx){
+            var disp = qtdEm(i.produtoId, localId);
+            var falta = disp < i.qtd;
+            return '<div class="cart-item"><div class="grow"><div class="t" style="font-weight:600">' + esc(i.produtoNome) + ' · ' + i.qtd + ' un. × ' + fmtBRL(i.precoUnit) + '</div>' +
+              '<div class="s" style="font-size:13.5px;color:var(--ink2)">Estoque em ' + esc(nomeLocal(localId)) + ': ' + disp + ' pacotes' +
+              (falta ? ' · <span class="badge bad">estoque insuficiente</span>' : '') + '</div></div>' +
+              '<div class="val" style="font-weight:700;white-space:nowrap;text-align:right">' + fmtBRL(i.qtd * i.precoUnit) + '</div>' +
+              '<button class="btn small warnbtn" type="button" data-remover-item="' + idx + '">Remover</button></div>';
+          }).join("");
+        atualizarTotalVenda();
+      }
+      function adicionarItemVenda(){
+        var pid = $("v-produto").value;
+        var qtd = parseInt($("v-qtd").value, 10);
+        var preco = numSimples($("v-preco").value);
+        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
+        if (preco < 0) { toast("Informe um preço válido para o item."); return; }
+        var existente = S.carrinhoVenda.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
+        if (existente) existente.qtd += qtd;
+        else S.carrinhoVenda.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
+        $("v-qtd").value = "";
+        renderCarrinho();
+        toast("Item adicionado à venda. Adicione outro ou toque em Registrar venda.");
+      }
+      $("v-cliente").addEventListener("change", function(){ atualizarLocalVenda(); renderCarrinho(); });
+      $("v-local").addEventListener("change", renderCarrinho);
+      $("btn-add-item").addEventListener("click", adicionarItemVenda);
       $("v-produto").addEventListener("change", function(){ atualizarPrecoVenda(true); });
       $("v-qtd").addEventListener("input", atualizarTotalVenda);
       $("v-preco").addEventListener("input", atualizarTotalVenda);
@@ -1267,8 +1728,16 @@
         $("fin-pag-total").textContent = fmtBRL(soma(pag));
         $("contas-receber").innerHTML = rec.length ? rec.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a receber em aberto.</p>';
         $("contas-pagar").innerHTML = pag.length ? pag.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta a pagar em aberto.</p>';
-        var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; }).slice(0, 15);
-        $("contas-pagas").innerHTML = pagas.length ? pagas.map(function(c){ return linhaConta(c, true); }).join("") : '<p class="empty">Nenhuma conta baixada ainda.</p>';
+        var pagas = S.contas.filter(function(c){ return c.status === "pago"; }).slice().sort(function(a,b){ return (b.dataPagamento || b.vencimento) < (a.dataPagamento || a.vencimento) ? -1 : 1; });
+        $("contas-pagas").innerHTML = pagas.length
+          ? listaPorMes("contas-pagas", pagas, function(c){ return c.dataPagamento || c.vencimento; },
+              function(c){ return linhaConta(c, true); },
+              function(g){
+                var rec = soma(g.filter(function(c){ return c.tipo === "receber"; }));
+                var pag = soma(g.filter(function(c){ return c.tipo === "pagar"; }));
+                return fmtBRL(rec - pag);
+              })
+          : '<p class="empty">Nenhuma conta baixada ainda.</p>';
         if (!$("c-venc").value) $("c-venc").value = hojeISO();
       }
 
@@ -1626,56 +2095,100 @@
       /* ================= Ações: vendas ================= */
       $("form-venda").addEventListener("submit", function(ev){
         ev.preventDefault();
+        if (S.salvandoVenda) return;
         var cid = $("v-cliente").value;
         var localId = $("v-local").value;
-        var pid = $("v-produto").value;
-        var qtd = parseInt($("v-qtd").value, 10);
-        var preco = numSimples($("v-preco").value);
         var forma = $("v-forma").value;
         if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
-        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade da venda."); return; }
-        if (qtdEm(pid, localId) < qtd) {
-          toast("Estoque insuficiente em " + nomeLocal(localId) + ": tem " + qtdEm(pid, localId) + " pacotes de " + nomeProduto(pid) + ".");
-          return;
+        // Itens da venda: os adicionados no carrinho; se nenhum foi adicionado,
+        // vale o item preenchido nos campos (jeito antigo, um produto só).
+        var itens = S.carrinhoVenda.slice();
+        if (!itens.length) {
+          var pid0 = $("v-produto").value;
+          var qtd0 = parseInt($("v-qtd").value, 10);
+          var preco0 = numSimples($("v-preco").value);
+          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade da venda, ou adicione os itens um a um."); return; }
+          if (preco0 < 0) { toast("Informe um preço válido."); return; }
+          itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
+        }
+        // Confere o estoque de TODOS os itens antes de gravar qualquer coisa:
+        // se faltar um item, não grava nada e avisa qual é.
+        var necessario = {};
+        itens.forEach(function(i){ necessario[i.produtoId] = (necessario[i.produtoId] || 0) + i.qtd; });
+        for (var pidCheck in necessario) {
+          if (qtdEm(pidCheck, localId) < necessario[pidCheck]) {
+            toast("Estoque insuficiente de " + nomeProduto(pidCheck) + " em " + nomeLocal(localId) +
+              ": tem " + qtdEm(pidCheck, localId) + " pacotes e a venda pede " + necessario[pidCheck] + ". Nada foi gravado.");
+            return;
+          }
         }
         var cliente = S.clientes.find(function(x){ return x.id === cid; });
-        var total = Math.round(qtd * preco * 100) / 100;
+        var clienteNome = cliente ? cliente.nome : "";
+        var itensGravados = itens.map(function(i){
+          return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
+                   subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
+        });
+        var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
+        var total = Math.round(itensGravados.reduce(function(s,i){ return s + i.subtotal; }, 0) * 100) / 100;
         var hoje = hojeISO();
         var batch = db.batch();
         var vendaRef = db.collection("vendas").doc();
         var contaRef = db.collection("contas").doc();
+        var primeiro = itensGravados[0];
         batch.set(vendaRef, {
-          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          clienteId: cid, clienteNome: clienteNome,
           localId: localId, localNome: nomeLocal(localId),
-          produtoId: pid, produtoNome: nomeProduto(pid),
-          qtd: qtd, precoUnit: preco, total: total,
+          // Campos antigos mantidos (primeiro item) para compatibilidade com
+          // vendas de um item só já lançadas e telas que leem esses campos.
+          produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
+          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+          itens: itensGravados, qtdTotal: qtdTotal,
+          total: total,
           forma: forma, data: hoje, contaId: contaRef.id,
           criadoEm: firebase.firestore.FieldValue.serverTimestamp()
         });
+        var descricaoConta = itensGravados.length > 1
+          ? "Venda: " + itensGravados.length + " itens (" + qtdTotal + " un.) · " + clienteNome
+          : "Venda: " + primeiro.produtoNome + " · " + primeiro.qtd + " un. · " + clienteNome;
         batch.set(contaRef, {
           tipo: "receber",
-          descricao: "Venda: " + nomeProduto(pid) + " · " + qtd + " un. · " + (cliente ? cliente.nome : ""),
+          descricao: descricaoConta,
           categoria: "Vendas", valor: total,
           vencimento: forma === "vista" ? hoje : ($("v-venc").value || somarDias(hoje, 7)),
           status: forma === "vista" ? "pago" : "pendente",
           dataPagamento: forma === "vista" ? hoje : "",
           clienteId: cid, vendaId: vendaRef.id, origem: "venda"
         });
-        ajustarEstoque(batch, pid, localId, -qtd);
-        registrarMov(batch, { tipo:"venda", produtoId:pid, produtoNome:nomeProduto(pid), deId:localId, deNome:nomeLocal(localId), qtd:qtd, obs:"Venda para " + (cliente ? cliente.nome : "") });
+        itensGravados.forEach(function(i){
+          ajustarEstoque(batch, i.produtoId, localId, -i.qtd);
+          registrarMov(batch, { tipo:"venda", produtoId:i.produtoId, produtoNome:i.produtoNome, deId:localId, deNome:nomeLocal(localId), qtd:i.qtd, obs:"Venda para " + clienteNome });
+        });
+        S.salvandoVenda = true;
+        var btnVenda = $("btn-venda");
+        if (btnVenda) btnVenda.disabled = true;
         batch.commit().then(function(){
-          $("v-qtd").value = ""; atualizarTotalVenda();
+          S.carrinhoVenda = [];
+          $("v-qtd").value = "";
+          renderCarrinho();
           toast("Venda registrada: " + fmtBRL(total) + (forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
-        }).catch(function(){ toast("Erro ao registrar a venda. Tente de novo."); });
+        }).catch(function(){
+          toast("Erro ao registrar a venda. Nada foi gravado, tente de novo.");
+        }).then(function(){
+          S.salvandoVenda = false;
+          if (btnVenda) btnVenda.disabled = false;
+        });
       });
 
       function cancelarVenda(v){
-        confirmar("Cancelar esta venda?", "O estoque volta para " + v.localNome + " e a conta a receber ligada a ela é excluída (se ainda estiver em aberto).", "Cancelar venda", function(){
+        var itens = itensDaVenda(v);
+        confirmar("Cancelar esta venda?", "O estoque de todos os itens volta para " + v.localNome + " e a conta a receber ligada a ela é excluída (se ainda estiver em aberto).", "Cancelar venda", function(){
           var batch = db.batch();
           batch.delete(db.collection("vendas").doc(v.id));
-          ajustarEstoque(batch, v.produtoId, v.localId, v.qtd);
-          registrarMov(batch, { tipo:"cancelamento", produtoId:v.produtoId, produtoNome:v.produtoNome, paraId:v.localId, paraNome:v.localNome, qtd:v.qtd, obs:"Venda cancelada" });
+          itens.forEach(function(i){
+            ajustarEstoque(batch, i.produtoId, v.localId, Number(i.qtd) || 0);
+            registrarMov(batch, { tipo:"cancelamento", produtoId:i.produtoId, produtoNome:i.produtoNome, paraId:v.localId, paraNome:v.localNome, qtd:Number(i.qtd) || 0, obs:"Venda cancelada" });
+          });
           batch.commit().then(function(){
             if (v.contaId) {
               return db.collection("contas").doc(v.contaId).get().then(function(snap){
@@ -1740,6 +2253,28 @@
             irPara("clientes");
             $("cl-nome").focus();
           }
+          return;
+        }
+        var mg = alvo("data-mes-grupo");
+        if (mg) {
+          var chaveMes = mg.getAttribute("data-mes-grupo");
+          S.mesesAbertos[chaveMes] = mg.getAttribute("aria-expanded") !== "true";
+          renderTudo();
+          return;
+        }
+        var vc = alvo("data-vendas-cliente");
+        if (vc) {
+          abrirVendasClienteGrafico(parseInt(vc.getAttribute("data-vendas-cliente"), 10));
+          return;
+        }
+        if (alvo("data-fechar-vendas-cliente") || t.id === "vendas-cliente-veil") {
+          $("modal-root").innerHTML = "";
+          return;
+        }
+        var ri = alvo("data-remover-item");
+        if (ri) {
+          S.carrinhoVenda.splice(parseInt(ri.getAttribute("data-remover-item"), 10), 1);
+          renderCarrinho();
           return;
         }
         var cv = alvo("data-cancelar-venda");
