@@ -483,7 +483,13 @@
         <section class="tabpane hidden" id="pane-pedidos">
           <h2>Pedidos</h2>
           <p class="sub">Pedido registrado não baixa estoque nem gera conta. Só vira venda na entrega, depois da conferência.</p>
+          <button class="btn block" type="button" id="btn-novo-pedido" aria-expanded="false" style="margin-bottom:14px">+ Novo pedido</button>
           <div class="card">
+            <h3>Pedidos pendentes <span class="badge warn hidden" id="pd-pendentes-total"></span> <span id="pd-pendentes-selos"></span></h3>
+            <p class="hint">Na ordem da data de entrega: atrasados e entregas de hoje primeiro.</p>
+            <div id="pedidos-pendentes"></div>
+          </div>
+          <div class="card hidden" id="pd-form-card">
             <h3 id="pd-form-title">Novo pedido</h3>
             <form id="form-pedido">
               <input type="hidden" id="pd-id" />
@@ -529,14 +535,12 @@
             </form>
           </div>
           <div class="card">
-            <h3>Pedidos pendentes <span class="badge warn hidden" id="pd-pendentes-total"></span></h3>
-            <p class="hint">Na ordem da data de entrega: atrasados e entregas de hoje primeiro.</p>
-            <div id="pedidos-pendentes"></div>
+            <button class="btn soft block" type="button" id="btn-pedidos-entregues" aria-expanded="false">› Pedidos entregues</button>
+            <div id="pedidos-entregues" class="hidden"></div>
           </div>
           <div class="card">
-            <h3>Histórico de pedidos</h3>
-            <p class="hint">Entregues e cancelados, agrupados por mês. Toque num mês para abrir.</p>
-            <div id="pedidos-historico"></div>
+            <button class="btn soft block" type="button" id="btn-pedidos-cancelados" aria-expanded="false">› Pedidos cancelados</button>
+            <div id="pedidos-cancelados" class="hidden"></div>
           </div>
         </section>
 
@@ -877,6 +881,9 @@
         carrinhoPedido: [],    // itens do pedido em montagem/edição
         entregaPedido: null,   // conferência de entrega aberta {pedidoId, itens, localId, forma, vencimento}
         salvandoPedido: false,
+        canceladosAbertos: false, // secao de pedidos cancelados recolhida por padrao
+        entreguesAbertos: false,  // secao de pedidos entregues recolhida por padrao
+        formPedidoAberto: false,  // formulario atras do botao "+ Novo pedido"
         salvandoEntrega: false,
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
         graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
@@ -2047,7 +2054,7 @@
           (p.entregaCanceladaEmData ? ' <span class="badge warn">entrega anterior cancelada</span>' : '') + '</div>' +
           '<div class="s">' + detalheItensPedido(p) + '</div>' +
           (p.entregaCanceladaEmData ? '<div class="s">A venda da entrega anterior foi cancelada em ' + fmtData(p.entregaCanceladaEmData) +
-            ': estoque e conta foram estornados e o pedido voltou a pendente.</div>' : '') +
+            ': estoque e conta foram estornados.</div>' : '') +
           faltas.map(function(f){
             return '<div class="s"><span class="badge bad">estoque insuficiente</span> ' + esc(f.produtoNome) +
               ': pedidos pendentes somam ' + f.pedidosPendentes + ' pacotes, estoque total (empresa + pesqueiros) ' +
@@ -2065,6 +2072,14 @@
       }
       function renderPedidos(){
         if (!$("pane-pedidos")) return;
+        var formCard = $("pd-form-card"), btnNovo = $("btn-novo-pedido");
+        if (formCard) formCard.classList.toggle("hidden", !S.formPedidoAberto);
+        if (btnNovo) {
+          btnNovo.textContent = S.formPedidoAberto
+            ? ($("pd-id").value ? "Editando pedido — tocar para fechar o formulário" : "Fechar formulário de novo pedido")
+            : "+ Novo pedido";
+          btnNovo.setAttribute("aria-expanded", S.formPedidoAberto ? "true" : "false");
+        }
         preencherSelect($("pd-cliente"), opcoesClientesPedido());
         preencherSelect($("pd-produto"), opcoesProdutosPedido());
         if (!$("pd-entrega").value) $("pd-entrega").value = hojeISO();
@@ -2075,29 +2090,79 @@
         var selo = $("pd-pendentes-total");
         selo.textContent = pendentes.length + (pendentes.length === 1 ? " pendente" : " pendentes");
         selo.classList.toggle("hidden", !pendentes.length);
+        var nAtrasados = pendentes.filter(function(p){ return classificarPedido(p, hoje) === "atrasado"; }).length;
+        var nHoje = pendentes.filter(function(p){ return classificarPedido(p, hoje) === "hoje"; }).length;
+        var selosPend = $("pd-pendentes-selos");
+        if (selosPend) {
+          selosPend.innerHTML =
+            (nAtrasados ? '<span class="badge bad">' + nAtrasados + (nAtrasados === 1 ? " atrasado" : " atrasados") + '</span> ' : '') +
+            (nHoje ? '<span class="badge warn">' + nHoje + (nHoje === 1 ? " para hoje" : " para hoje") + '</span>' : '');
+        }
         $("pedidos-pendentes").innerHTML = pendentes.length
           ? pendentes.map(function(p){ return linhaPedidoPendente(p, hoje, true); }).join("")
           : '<p class="empty">Nenhum pedido pendente. Quando um pesqueiro pedir, registre no formulário acima.</p>';
-        var historico = S.pedidos.filter(function(p){ return p.status === "entregue" || p.status === "cancelado"; })
+        var entregues = S.pedidos.filter(function(p){ return p.status === "entregue"; })
           .slice().sort(function(a,b){
-            var da = a.entregueEmData || a.canceladoEmData || a.dataEntrega || "";
-            var db2 = b.entregueEmData || b.canceladoEmData || b.dataEntrega || "";
+            var da = a.entregueEmData || a.dataEntrega || "";
+            var db2 = b.entregueEmData || b.dataEntrega || "";
             return da < db2 ? 1 : -1;
           });
-        $("pedidos-historico").innerHTML = historico.length
-          ? listaPorMes("pedidos-historico", historico,
-              function(p){ return p.entregueEmData || p.canceladoEmData || p.dataEntrega; },
+        // Apresentacao mantida como o Alan pediu: itens sao os do pedido (ex.: 30 un.)
+        // e o total e o da entrega/venda (ex.: 35 un. pegas na hora).
+        var btnEntregues = $("btn-pedidos-entregues");
+        if (btnEntregues) {
+          btnEntregues.textContent = (S.entreguesAbertos ? "⌄" : "›") + " Pedidos entregues" +
+            (entregues.length ? " (" + entregues.length + ")" : "");
+          btnEntregues.setAttribute("aria-expanded", S.entreguesAbertos ? "true" : "false");
+        }
+        var boxEntregues = $("pedidos-entregues");
+        boxEntregues.classList.toggle("hidden", !S.entreguesAbertos);
+        boxEntregues.innerHTML = !S.entreguesAbertos ? "" : (entregues.length
+          ? listaPorMes("pedidos-entregues", entregues,
+              function(p){ return p.entregueEmData || p.dataEntrega; },
               function(p){
-                var total = p.status === "entregue" && p.totalEntregue != null ? p.totalEntregue : p.total;
+                var total = p.totalEntregue != null ? p.totalEntregue : p.total;
                 return '<div class="item"><div class="grow"><div class="t">' + esc(p.clienteNome) + ' ' + seloPedido(p, hoje) + '</div>' +
                   '<div class="s">' + detalheItensPedido(p) + '</div>' +
                   '<div class="s">Entrega prevista: ' + fmtData(p.dataEntrega) +
-                  (p.status === "entregue" ? ' · entregue em ' + fmtData(p.entregueEmData) + ' · venda gerada' : ' · cancelado em ' + fmtData(p.canceladoEmData)) +
+                  ' · entregue em ' + fmtData(p.entregueEmData) + ' · venda gerada' +
                   (p.observacao ? ' · ' + esc(p.observacao) : '') + '</div></div>' +
                   '<div class="val">' + fmtBRL(total) + '</div></div>';
               },
               function(g){ return g.length + (g.length === 1 ? " pedido" : " pedidos"); })
-          : '<p class="empty">Nenhum pedido entregue ou cancelado ainda.</p>';
+          : '<p class="empty">Nenhum pedido entregue ainda.</p>');
+        var cancelados = S.pedidos.filter(function(p){ return p.status === "cancelado"; })
+          .slice().sort(function(a,b){
+            var da = a.canceladoEmData || a.dataEntrega || "";
+            var db2 = b.canceladoEmData || b.dataEntrega || "";
+            return da < db2 ? 1 : -1;
+          });
+        var btnCancelados = $("btn-pedidos-cancelados");
+        if (btnCancelados) {
+          btnCancelados.textContent = (S.canceladosAbertos ? "⌄" : "›") + " Pedidos cancelados" +
+            (cancelados.length ? " (" + cancelados.length + ")" : "");
+          btnCancelados.setAttribute("aria-expanded", S.canceladosAbertos ? "true" : "false");
+        }
+        var boxCancelados = $("pedidos-cancelados");
+        if (boxCancelados) {
+          boxCancelados.classList.toggle("hidden", !S.canceladosAbertos);
+          boxCancelados.innerHTML = !S.canceladosAbertos ? "" : (cancelados.length
+            ? listaPorMes("pedidos-cancelados", cancelados,
+                function(p){ return p.canceladoEmData || p.dataEntrega; },
+                function(p){
+                  return '<div class="item"><div class="grow"><div class="t">' + esc(p.clienteNome) + ' ' + seloPedido(p, hoje) + '</div>' +
+                    '<div class="s">' + detalheItensPedido(p) + '</div>' +
+                    '<div class="s">Entrega prevista: ' + fmtData(p.dataEntrega) +
+                    ' · cancelado em ' + fmtData(p.canceladoEmData) +
+                    (p.entregaCanceladaEmData
+                      ? ' · a venda da entrega foi cancelada: estoque devolvido e financeiro estornado'
+                      : ' · cancelado antes da entrega, sem mexer em estoque nem financeiro') +
+                    (p.observacao ? ' · ' + esc(p.observacao) : '') + '</div></div>' +
+                    '<div class="val">' + fmtBRL(p.total) + '<small>previsto</small></div></div>';
+                },
+                function(g){ return g.length + (g.length === 1 ? " pedido" : " pedidos"); })
+            : '<p class="empty">Nenhum pedido cancelado.</p>');
+        }
       }
       function atualizarPrecoPedido(forcar){
         var prod = S.produtos.find(function(x){ return x.id === $("pd-produto").value; });
@@ -2137,6 +2202,7 @@
         toast("Item adicionado ao pedido. Adicione outro ou toque em Salvar pedido.");
       }
       function limparFormPedido(){
+        S.formPedidoAberto = false;
         S.carrinhoPedido = [];
         $("form-pedido").reset();
         $("pd-id").value = "";
@@ -2148,6 +2214,7 @@
       }
       function editarPedido(p){
         if (!pedidoPodeEntregar(p)) { toast("Este pedido já foi entregue ou cancelado e não pode ser editado."); return; }
+        S.formPedidoAberto = true;
         S.carrinhoPedido = itensDoPedido(p).map(function(i){
           return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:Number(i.qtd) || 0, precoUnit:Number(i.precoUnit) || 0 };
         });
@@ -2774,6 +2841,19 @@
       $("pd-qtd").addEventListener("input", atualizarTotalPedido);
       $("pd-preco").addEventListener("input", atualizarTotalPedido);
       $("btn-pedido-cancelar-edicao").addEventListener("click", limparFormPedido);
+      $("btn-pedidos-cancelados").addEventListener("click", function(){
+        S.canceladosAbertos = !S.canceladosAbertos;
+        renderPedidos();
+      });
+      $("btn-pedidos-entregues").addEventListener("click", function(){
+        S.entreguesAbertos = !S.entreguesAbertos;
+        renderPedidos();
+      });
+      $("btn-novo-pedido").addEventListener("click", function(){
+        S.formPedidoAberto = !S.formPedidoAberto;
+        renderPedidos();
+        if (S.formPedidoAberto) $("pd-form-card").scrollIntoView({ behavior:"smooth", block:"start" });
+      });
       $("form-pedido").addEventListener("submit", function(ev){
         ev.preventDefault();
         if (S.salvandoPedido) return;
@@ -3171,13 +3251,13 @@
       function cancelarVenda(v){
         var texto = "O estoque de todos os itens volta para " + v.localNome +
           " e a conta a receber ligada a ela é estornada, mesmo se já estava recebida." +
-          (v.pedidoId ? " O pedido que gerou esta venda volta a ficar pendente, para poder ser entregue de novo." : "");
+          (v.pedidoId ? " O pedido que gerou esta venda fica cancelado e sai da lista de pendentes." : "");
         confirmar("Cancelar esta venda?", texto, "Cancelar venda", function(){
           // Tudo numa transacao, relendo venda/conta/pedido/estoque no banco:
           // cancelar duas vezes ou em dois aparelhos nao devolve estoque em dobro,
-          // a conta recebida tambem e estornada e o pedido volta a pendente.
+          // a conta recebida tambem e estornada e o pedido fica cancelado.
           var vendaRef = db.collection("vendas").doc(v.id);
-          var resultado = { pedidoVoltou:false, contaEstornada:false };
+          var resultado = { pedidoCancelado:false, contaEstornada:false };
           db.runTransaction(function(tx){
             return tx.get(vendaRef).then(function(snapVenda){
               if (!snapVenda.exists) throw { codigo:"venda-ja-cancelada" };
@@ -3213,21 +3293,22 @@
                       snapPedido.data().vendaId === v.id) {
                     var apagar = firebase.firestore.FieldValue.delete();
                     tx.set(pedidoRef, {
-                      status:"pendente",
+                      status:"cancelado",
+                      canceladoEmData:hojeISO(),
                       entregaCanceladaEmData:hojeISO(),
                       entregaCanceladaVendaId:v.id,
                       vendaId:apagar, contaId:apagar, totalEntregue:apagar,
                       itensEntregues:apagar, entregueEmData:apagar,
                       atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()
                     }, { merge:true });
-                    resultado.pedidoVoltou = true;
+                    resultado.pedidoCancelado = true;
                   }
                 }
                 itens.forEach(function(i){
                   tx.set(db.collection("movimentacoes").doc(), {
                     tipo:"cancelamento", produtoId:i.produtoId, produtoNome:i.produtoNome,
                     paraId:venda.localId, paraNome:venda.localNome, qtd:Number(i.qtd) || 0,
-                    obs: venda.pedidoId ? "Venda do pedido cancelada; pedido voltou a pendente" : "Venda cancelada",
+                    obs: venda.pedidoId ? "Venda do pedido cancelada; pedido cancelado" : "Venda cancelada",
                     data:hojeISO(), criadoEm:firebase.firestore.FieldValue.serverTimestamp()
                   });
                 });
@@ -3237,7 +3318,7 @@
           }).then(function(){
             toast("Venda cancelada, estoque devolvido" +
               (resultado.contaEstornada ? " e conta estornada" : "") +
-              (resultado.pedidoVoltou ? ". O pedido voltou a pendente." : "."));
+              (resultado.pedidoCancelado ? ". O pedido ficou cancelado." : "."));
           }).catch(function(e){
             toast(e && e.codigo === "venda-ja-cancelada"
               ? "Esta venda já foi cancelada em outro aparelho. Nada foi mexido de novo."
