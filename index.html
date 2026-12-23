@@ -182,11 +182,29 @@
       }
       .tabbar button{
         flex:1; background:none; border:0; font:inherit; cursor:pointer; color:var(--ink3);
-        display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 2px 7px;
-        font-size:11.5px; font-weight:600; min-height:56px;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:7px 1px 6px;
+        font-size:10.5px; font-weight:600; min-height:58px; position:relative; margin:4px 2px;
+        border-radius:14px; -webkit-tap-highlight-color:transparent;
       }
       .tabbar button svg{ width:23px; height:23px; }
-      .tabbar button.on{ color:var(--brand); }
+      /* Aba ativa bem óbvia: fundo, contorno, ícone maior e texto forte */
+      .tabbar button.on{
+        color:var(--brand); background:var(--brand-soft); font-weight:800;
+        box-shadow:inset 0 0 0 1.5px var(--brand);
+      }
+      .tabbar button.on::before{
+        content:""; position:absolute; top:-4px; left:22%; right:22%; height:3px;
+        border-radius:0 0 99px 99px; background:var(--brand);
+      }
+      .tabbar button.on svg{ width:25px; height:25px; stroke-width:2.4; }
+      .tabbar button:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; }
+      .pedido-atrasado{ border-left:4px solid var(--bad); padding-left:10px; }
+      .pedido-hoje{ border-left:4px solid var(--warn); padding-left:10px; }
+      .entrega-item{ display:grid; grid-template-columns:1fr 74px 92px; gap:8px; align-items:end; padding:10px 0; border-top:1px solid var(--line); }
+      .entrega-item .nome{ font-weight:700; padding-bottom:10px; min-width:0; }
+      .entrega-item label{ font-size:12px; color:var(--ink2); display:block; margin-bottom:3px; }
+      .modal-entrega{ max-height:92dvh; overflow-y:auto; max-width:560px; }
+      .modal-entrega .fechar-topo{ float:right; }
       .tabbar button .dot{ position:relative; }
       .tabbar button .n{ position:absolute; top:-4px; right:-12px; background:var(--accent); color:#fff; font-size:10.5px; font-weight:700; border-radius:99px; padding:0 5px; line-height:16px; }
 
@@ -354,6 +372,10 @@
             <div class="stat"><div class="k">A pagar</div><div class="v neg" id="st-pagar">R$ 0,00</div><div class="d" id="st-pagar-d">0 contas em aberto</div></div>
             <div class="stat"><div class="k">Estoque baixo</div><div class="v" id="st-baixo">0</div><div class="d">produtos no mínimo ou abaixo</div></div>
           </div>
+          <div class="card hidden" id="dash-pedidos-card">
+            <h3>Entregas de pedidos</h3>
+            <div id="dash-pedidos"></div>
+          </div>
           <div class="card">
             <h3>Gráficos do negócio</h3>
             <div id="dash-graficos"></div>
@@ -454,6 +476,67 @@
                 <button class="btn ghost hidden" type="button" id="btn-prod-cancelar">Cancelar edição</button>
               </div>
             </form>
+          </div>
+        </section>
+
+        <!-- ========== PEDIDOS ========== -->
+        <section class="tabpane hidden" id="pane-pedidos">
+          <h2>Pedidos</h2>
+          <p class="sub">Pedido registrado não baixa estoque nem gera conta. Só vira venda na entrega, depois da conferência.</p>
+          <div class="card">
+            <h3 id="pd-form-title">Novo pedido</h3>
+            <form id="form-pedido">
+              <input type="hidden" id="pd-id" />
+              <div class="field">
+                <label for="pd-cliente">Cliente (pesqueiro)</label>
+                <select class="input" id="pd-cliente"></select>
+              </div>
+              <div class="field">
+                <label for="pd-entrega">Data combinada da entrega</label>
+                <input class="input" id="pd-entrega" type="date" required />
+              </div>
+              <div class="field">
+                <label for="pd-produto">Produto</label>
+                <select class="input" id="pd-produto"></select>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="pd-qtd">Quantidade do item</label>
+                  <input class="input" id="pd-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" />
+                </div>
+                <div class="field">
+                  <label for="pd-preco">Preço unitário (R$)</label>
+                  <input class="input" id="pd-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                </div>
+              </div>
+              <button class="btn soft block" type="button" id="btn-add-item-pedido">+ Adicionar este item ao pedido</button>
+              <p class="hint">Para pedido com vários produtos: escolha o produto, a quantidade e o preço, toque em “Adicionar este item” e repita com o próximo. Se for um produto só, pode salvar direto, sem adicionar.</p>
+              <div id="pd-carrinho"></div>
+              <hr class="divider" />
+              <div class="field">
+                <label for="pd-obs">Observação (opcional)</label>
+                <textarea class="input" id="pd-obs" placeholder="Ex.: entregar de manhã, falar com o responsável…"></textarea>
+              </div>
+              <div class="field">
+                <label>Total previsto do pedido</label>
+                <div class="qtd" id="pd-total">R$ 0,00</div>
+                <p class="hint">Valor previsto. Na entrega dá para conferir e ajustar quantidades e preços antes de gerar a venda.</p>
+              </div>
+              <div class="actions-row">
+                <button class="btn" type="submit" id="btn-pedido-salvar">Salvar pedido</button>
+                <button class="btn ghost hidden" type="button" id="btn-pedido-cancelar-edicao">Cancelar edição</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Pedidos pendentes <span class="badge warn hidden" id="pd-pendentes-total"></span></h3>
+            <p class="hint">Na ordem da data de entrega: atrasados e entregas de hoje primeiro.</p>
+            <div id="pedidos-pendentes"></div>
+          </div>
+          <div class="card">
+            <h3>Histórico de pedidos</h3>
+            <p class="hint">Entregues e cancelados, agrupados por mês. Toque num mês para abrir.</p>
+            <div id="pedidos-historico"></div>
           </div>
         </section>
 
@@ -717,6 +800,10 @@
           <span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2Z"/><path d="M4 8.2 12 12l8-3.8M12 12v8"/></svg><span class="n hidden" id="nav-baixo">0</span></span>
           Estoque
         </button>
+        <button type="button" data-tab="pedidos" aria-label="Pedidos">
+          <span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5a3 3 0 0 1 6 0M9 11h6M9 15h4"/></svg><span class="n hidden" id="nav-pedidos">0</span></span>
+          Pedidos
+        </button>
         <button type="button" data-tab="vendas">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h2l2.4 11h9.7l2-8H7"/><circle cx="10" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/></svg>
           Vendas
@@ -772,6 +859,7 @@
         clientes: [],
         estoque: [],           // docs {produtoId, localId, qtd}
         vendas: [],
+        pedidos: [],
         contas: [],
         movs: [],
         admin: false,          // área do administrador desbloqueada (login de admin ou PIN, só nesta sessão)
@@ -784,6 +872,10 @@
         unsubs: [],
         seedTentado: false,
         carrinhoVenda: [],     // itens da venda em montagem (só nesta tela, nada gravado até registrar)
+        carrinhoPedido: [],    // itens do pedido em montagem/edição
+        entregaPedido: null,   // conferência de entrega aberta {pedidoId, itens, localId, forma, vencimento}
+        salvandoPedido: false,
+        salvandoEntrega: false,
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
         graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
         salvandoVenda: false,
@@ -1003,6 +1095,10 @@
           S.vendas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
         }));
+        S.unsubs.push(db.collection("pedidos").orderBy("dataEntrega","asc").limit(1000).onSnapshot(function(snap){
+          S.pedidos = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
+          if (S.user && S.configLoaded) renderTudo();
+        }));
         S.unsubs.push(db.collection("contas").orderBy("vencimento","asc").limit(1000).onSnapshot(function(snap){
           S.contas = snap.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; });
           if (S.user && S.configLoaded) renderTudo();
@@ -1080,8 +1176,12 @@
       /* ================= Navegação ================= */
       function irPara(tab){
         S.tab = tab;
-        document.querySelectorAll(".tabbar button").forEach(function(b){ b.classList.toggle("on", b.dataset.tab === tab); });
-        ["painel","estoque","vendas","clientes","financeiro","acesso"].forEach(function(t){
+        document.querySelectorAll(".tabbar button").forEach(function(b){
+          var ativa = b.dataset.tab === tab;
+          b.classList.toggle("on", ativa);
+          if (ativa) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+        });
+        ["painel","estoque","pedidos","vendas","clientes","financeiro","acesso"].forEach(function(t){
           $("pane-" + t).classList.toggle("hidden", t !== tab);
         });
         window.scrollTo(0, 0);
@@ -1095,6 +1195,7 @@
         renderCabecalho();
         renderPainel();
         renderEstoque();
+        renderPedidos();
         renderVendas();
         renderClientes();
         renderFinanceiro();
@@ -1124,6 +1225,11 @@
         var hoje = hojeISO(), limite = somarDias(hoje, 7);
         var venc = S.contas.filter(function(c){ return c.status !== "pago" && c.vencimento <= limite; }).length;
         var nv = $("nav-venc"); nv.textContent = venc; nv.classList.toggle("hidden", venc === 0);
+        var np = $("nav-pedidos");
+        if (np) {
+          var pend = pedidosPendentesOrdenados(S.pedidos).length;
+          np.textContent = pend; np.classList.toggle("hidden", pend === 0);
+        }
       }
 
       /* ================= Painel ================= */
@@ -1609,6 +1715,46 @@
         '<p class="hint">Mostrando os dias mais recentes com saída da empresa. O histórico completo continua em Movimentações por mês, aqui na aba Estoque.</p>';
       }
 
+
+      /* PEDIDOS_PUROS_INICIO */
+      function itensDoPedido(p){
+        if (p && Array.isArray(p.itens) && p.itens.length) return p.itens;
+        return [];
+      }
+      function totalItensPedido(itens){
+        return Math.round((itens || []).reduce(function(s,i){ return s + (Number(i.qtd) || 0) * (Number(i.precoUnit) || 0); }, 0) * 100) / 100;
+      }
+      function classificarPedido(p, hoje){
+        if (!p) return "";
+        if (p.status === "entregue") return "entregue";
+        if (p.status === "cancelado") return "cancelado";
+        var d = p.dataEntrega || "";
+        if (d && d < hoje) return "atrasado";
+        if (d === hoje) return "hoje";
+        if (d === somarDias(hoje, 1)) return "amanha";
+        return "proximo";
+      }
+      function pedidosPendentesOrdenados(pedidos){
+        return (pedidos || []).filter(function(p){ return p.status === "pendente"; })
+          .slice().sort(function(a,b){
+            var da = a.dataEntrega || "9999-12-31", db2 = b.dataEntrega || "9999-12-31";
+            if (da !== db2) return da < db2 ? -1 : 1;
+            return String(a.criadoEmTexto || "") < String(b.criadoEmTexto || "") ? -1 : 1;
+          });
+      }
+      function faltaEstoqueItens(itens, estoque, localId){
+        var necessario = {};
+        (itens || []).forEach(function(i){ necessario[i.produtoId] = (necessario[i.produtoId] || 0) + (Number(i.qtd) || 0); });
+        for (var pid in necessario) {
+          var doc = (estoque || []).find(function(e){ return e.produtoId === pid && e.localId === localId; });
+          var tem = doc ? (Number(doc.qtd) || 0) : 0;
+          if (tem < necessario[pid]) return { produtoId:pid, tem:tem, pede:necessario[pid] };
+        }
+        return null;
+      }
+      function pedidoPodeEntregar(p){ return !!(p && p.status === "pendente"); }
+      /* PEDIDOS_PUROS_FIM */
+
       function renderPainel(){
         var mk = mesAtual();
         var recebidas = S.contas.filter(function(c){ return c.tipo === "receber" && c.status === "pago" && mesKey(c.dataPagamento || c.vencimento) === mk; });
@@ -1655,6 +1801,19 @@
           $("dash-vendas").innerHTML = S.vendas.slice(0, 5).map(function(v){ return linhaVenda(v, false); }).join("");
         } else {
           $("dash-vendas").innerHTML = '<p class="empty">Nenhuma venda registrada ainda.</p>';
+        }
+        var entregas = pedidosPendentesOrdenados(S.pedidos).filter(function(p){
+          var c = classificarPedido(p, hoje);
+          return c === "atrasado" || c === "hoje" || c === "amanha";
+        });
+        var cardPed = $("dash-pedidos-card");
+        if (cardPed) {
+          cardPed.classList.toggle("hidden", !entregas.length);
+          if (entregas.length) {
+            $("dash-pedidos").innerHTML = entregas.slice(0, 5).map(function(p){
+              return linhaPedidoPendente(p, hoje, false);
+            }).join("") + '<div class="actions-row" style="margin-top:10px"><button class="btn soft" type="button" data-ir-pedidos="1">Ver pedidos</button></div>';
+          }
         }
         renderGraficos();
       }
@@ -1756,6 +1915,145 @@
         if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
       }
       $("mov-tipo").addEventListener("change", ajustarCamposMov);
+
+
+      /* ================= Pedidos ================= */
+      function diasEntre(isoA, isoB){
+        var a = String(isoA).split("-"), b = String(isoB).split("-");
+        return Math.round((new Date(+b[0], +b[1]-1, +b[2]) - new Date(+a[0], +a[1]-1, +a[2])) / 86400000);
+      }
+      function seloPedido(p, hoje){
+        var c = classificarPedido(p, hoje);
+        if (c === "atrasado") return '<span class="badge bad">atrasado · era ' + fmtData(p.dataEntrega) + '</span>';
+        if (c === "hoje") return '<span class="badge warn">entregar hoje</span>';
+        if (c === "amanha") return '<span class="badge soft">entregar amanhã</span>';
+        if (c === "entregue") return '<span class="badge ok">entregue</span>';
+        if (c === "cancelado") return '<span class="badge gray">cancelado</span>';
+        var d = diasEntre(hoje, p.dataEntrega || hoje);
+        return '<span class="badge soft">entrega ' + fmtData(p.dataEntrega) + (d > 1 ? ' · em ' + d + ' dias' : '') + '</span>';
+      }
+      function detalheItensPedido(p){
+        return itensDoPedido(p).map(function(i){
+          return esc(i.produtoNome) + ' · ' + i.qtd + ' un. × ' + fmtBRL(i.precoUnit);
+        }).join("<br>");
+      }
+      function linhaPedidoPendente(p, hoje, comAcoes){
+        var c = classificarPedido(p, hoje);
+        var classe = c === "atrasado" ? " pedido-atrasado" : c === "hoje" ? " pedido-hoje" : "";
+        var h = '<div class="item' + classe + '"><div class="grow"><div class="t">' + esc(p.clienteNome) + ' ' + seloPedido(p, hoje) + '</div>' +
+          '<div class="s">' + detalheItensPedido(p) + '</div>' +
+          (p.observacao ? '<div class="s">' + esc(p.observacao) + '</div>' : '') +
+          '</div><div class="val">' + fmtBRL(p.total) + '<small>previsto</small></div></div>';
+        if (comAcoes) {
+          h += '<div class="actions-row" style="margin:0 0 12px">' +
+            '<button class="btn small" type="button" data-entregar-pedido="' + p.id + '">Entregar e gerar venda</button>' +
+            '<button class="btn small soft" type="button" data-editar-pedido="' + p.id + '">Editar</button>' +
+            '<button class="btn small warnbtn" type="button" data-cancelar-pedido="' + p.id + '">Cancelar pedido</button></div>';
+        }
+        return h;
+      }
+      function renderPedidos(){
+        if (!$("pane-pedidos")) return;
+        preencherSelect($("pd-cliente"), opcoesClientes());
+        preencherSelect($("pd-produto"), opcoesProdutos());
+        if (!$("pd-entrega").value) $("pd-entrega").value = hojeISO();
+        atualizarPrecoPedido(false);
+        renderCarrinhoPedido();
+        var hoje = hojeISO();
+        var pendentes = pedidosPendentesOrdenados(S.pedidos);
+        var selo = $("pd-pendentes-total");
+        selo.textContent = pendentes.length + (pendentes.length === 1 ? " pendente" : " pendentes");
+        selo.classList.toggle("hidden", !pendentes.length);
+        $("pedidos-pendentes").innerHTML = pendentes.length
+          ? pendentes.map(function(p){ return linhaPedidoPendente(p, hoje, true); }).join("")
+          : '<p class="empty">Nenhum pedido pendente. Quando um pesqueiro pedir, registre no formulário acima.</p>';
+        var historico = S.pedidos.filter(function(p){ return p.status === "entregue" || p.status === "cancelado"; })
+          .slice().sort(function(a,b){
+            var da = a.entregueEmData || a.canceladoEmData || a.dataEntrega || "";
+            var db2 = b.entregueEmData || b.canceladoEmData || b.dataEntrega || "";
+            return da < db2 ? 1 : -1;
+          });
+        $("pedidos-historico").innerHTML = historico.length
+          ? listaPorMes("pedidos-historico", historico,
+              function(p){ return p.entregueEmData || p.canceladoEmData || p.dataEntrega; },
+              function(p){
+                var total = p.status === "entregue" && p.totalEntregue != null ? p.totalEntregue : p.total;
+                return '<div class="item"><div class="grow"><div class="t">' + esc(p.clienteNome) + ' ' + seloPedido(p, hoje) + '</div>' +
+                  '<div class="s">' + detalheItensPedido(p) + '</div>' +
+                  '<div class="s">Entrega prevista: ' + fmtData(p.dataEntrega) +
+                  (p.status === "entregue" ? ' · entregue em ' + fmtData(p.entregueEmData) + ' · venda gerada' : ' · cancelado em ' + fmtData(p.canceladoEmData)) +
+                  (p.observacao ? ' · ' + esc(p.observacao) : '') + '</div></div>' +
+                  '<div class="val">' + fmtBRL(total) + '</div></div>';
+              },
+              function(g){ return g.length + (g.length === 1 ? " pedido" : " pedidos"); })
+          : '<p class="empty">Nenhum pedido entregue ou cancelado ainda.</p>';
+      }
+      function atualizarPrecoPedido(forcar){
+        var prod = S.produtos.find(function(x){ return x.id === $("pd-produto").value; });
+        if (prod && (forcar || !$("pd-preco").value)) $("pd-preco").value = prod.preco ? String(prod.preco) : "";
+        atualizarTotalPedido();
+      }
+      function atualizarTotalPedido(){
+        var total = S.carrinhoPedido.length
+          ? totalItensPedido(S.carrinhoPedido)
+          : numSimples($("pd-qtd").value) * numSimples($("pd-preco").value);
+        $("pd-total").textContent = fmtBRL(total);
+      }
+      function renderCarrinhoPedido(){
+        var box = $("pd-carrinho");
+        if (!box) return;
+        if (!S.carrinhoPedido.length) { box.innerHTML = ""; atualizarTotalPedido(); return; }
+        box.innerHTML = '<p class="mini" style="margin-top:12px"><strong>Itens deste pedido (' + S.carrinhoPedido.length + ')</strong></p>' +
+          S.carrinhoPedido.map(function(i, idx){
+            return '<div class="cart-item"><div class="grow"><div class="t" style="font-weight:600">' + esc(i.produtoNome) + ' · ' + i.qtd + ' un. × ' + fmtBRL(i.precoUnit) + '</div></div>' +
+              '<div class="val" style="font-weight:700;white-space:nowrap;text-align:right">' + fmtBRL(i.qtd * i.precoUnit) + '</div>' +
+              '<button class="btn small warnbtn" type="button" data-remover-item-pedido="' + idx + '">Remover</button></div>';
+          }).join("");
+        atualizarTotalPedido();
+      }
+      function adicionarItemPedido(){
+        var pid = $("pd-produto").value;
+        var qtd = parseInt($("pd-qtd").value, 10);
+        var preco = numSimples($("pd-preco").value);
+        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
+        if (preco < 0) { toast("Informe um preço válido para o item."); return; }
+        var existente = S.carrinhoPedido.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
+        if (existente) existente.qtd += qtd;
+        else S.carrinhoPedido.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
+        $("pd-qtd").value = "";
+        renderCarrinhoPedido();
+        toast("Item adicionado ao pedido. Adicione outro ou toque em Salvar pedido.");
+      }
+      function limparFormPedido(){
+        S.carrinhoPedido = [];
+        $("form-pedido").reset();
+        $("pd-id").value = "";
+        $("pd-entrega").value = hojeISO();
+        $("pd-form-title").textContent = "Novo pedido";
+        $("btn-pedido-salvar").textContent = "Salvar pedido";
+        $("btn-pedido-cancelar-edicao").classList.add("hidden");
+        renderPedidos();
+      }
+      function editarPedido(p){
+        if (!pedidoPodeEntregar(p)) { toast("Este pedido já foi entregue ou cancelado e não pode ser editado."); return; }
+        S.carrinhoPedido = itensDoPedido(p).map(function(i){
+          return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:Number(i.qtd) || 0, precoUnit:Number(i.precoUnit) || 0 };
+        });
+        $("pd-id").value = p.id;
+        renderPedidos();
+        $("pd-cliente").value = p.clienteId || "";
+        $("pd-entrega").value = p.dataEntrega || hojeISO();
+        $("pd-obs").value = p.observacao || "";
+        $("pd-qtd").value = "";
+        $("pd-form-title").textContent = "Editar pedido";
+        $("btn-pedido-salvar").textContent = "Salvar alterações do pedido";
+        $("btn-pedido-cancelar-edicao").classList.remove("hidden");
+        renderCarrinhoPedido();
+        irPara("pedidos");
+        window.scrollTo(0, 0);
+        toast("Editando o pedido de " + (p.clienteNome || "cliente") + ". Estoque e financeiro não mudam.");
+      }
 
       /* ================= Vendas ================= */
       function renderVendas(){
@@ -2358,6 +2656,280 @@
         $("btn-cliente-cancelar").classList.add("hidden");
       });
 
+
+      /* ================= Ações: pedidos ================= */
+      $("btn-add-item-pedido").addEventListener("click", adicionarItemPedido);
+      $("pd-produto").addEventListener("change", function(){ atualizarPrecoPedido(true); });
+      $("pd-qtd").addEventListener("input", atualizarTotalPedido);
+      $("pd-preco").addEventListener("input", atualizarTotalPedido);
+      $("btn-pedido-cancelar-edicao").addEventListener("click", limparFormPedido);
+      $("form-pedido").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        if (S.salvandoPedido) return;
+        var cid = $("pd-cliente").value;
+        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        var dataEntrega = $("pd-entrega").value;
+        if (!dataEntrega) { toast("Informe a data combinada da entrega."); return; }
+        var itens = S.carrinhoPedido.slice();
+        if (!itens.length) {
+          var pid0 = $("pd-produto").value;
+          var qtd0 = parseInt($("pd-qtd").value, 10);
+          var preco0 = numSimples($("pd-preco").value);
+          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade do pedido, ou adicione os itens um a um."); return; }
+          if (preco0 < 0) { toast("Informe um preço válido."); return; }
+          itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
+        }
+        var id = $("pd-id").value;
+        if (id) {
+          var atual = S.pedidos.find(function(x){ return x.id === id; });
+          if (!pedidoPodeEntregar(atual)) { toast("Este pedido já foi entregue ou cancelado e não pode ser editado."); limparFormPedido(); return; }
+        }
+        var cliente = S.clientes.find(function(x){ return x.id === cid; });
+        var itensGravados = itens.map(function(i){
+          return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
+                   subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
+        });
+        var dados = {
+          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          itens: itensGravados,
+          qtdTotal: itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0),
+          total: totalItensPedido(itensGravados),
+          dataEntrega: dataEntrega,
+          observacao: $("pd-obs").value.trim(),
+          status: "pendente",
+          atualizadoEm: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        S.salvandoPedido = true;
+        var btn = $("btn-pedido-salvar"); btn.disabled = true;
+        var prom;
+        if (id) {
+          prom = db.collection("pedidos").doc(id).set(dados, { merge:true });
+        } else {
+          dados.criadoEm = firebase.firestore.FieldValue.serverTimestamp();
+          dados.criadoEmTexto = new Date().toISOString();
+          prom = db.collection("pedidos").add(dados);
+        }
+        prom.then(function(){
+          limparFormPedido();
+          toast(id ? "Pedido atualizado. Estoque e financeiro não mudaram." : "Pedido salvo. Estoque e financeiro não mudaram — só vira venda na entrega.");
+        }).catch(function(){
+          toast("Erro ao salvar o pedido. Nada foi gravado, tente de novo.");
+        }).then(function(){
+          S.salvandoPedido = false; btn.disabled = false;
+        });
+      });
+
+      function cancelarPedido(p){
+        if (!pedidoPodeEntregar(p)) { toast("Este pedido já foi entregue ou cancelado."); return; }
+        confirmar("Cancelar este pedido?",
+          "Pedido de " + (p.clienteNome || "cliente") + " para " + fmtData(p.dataEntrega) + ", total previsto de " + fmtBRL(p.total) +
+          ". Como nada saiu do estoque, cancelar não mexe em estoque nem no financeiro.",
+          "Cancelar pedido", function(){
+            var ref = db.collection("pedidos").doc(p.id);
+            db.runTransaction(function(tx){
+              return tx.get(ref).then(function(snap){
+                if (!snap.exists || snap.data().status !== "pendente") throw { codigo:"pedido-nao-pendente" };
+                tx.set(ref, { status:"cancelado", canceladoEmData:hojeISO(),
+                  atualizadoEm:firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+              });
+            }).then(function(){
+              if ($("pd-id").value === p.id) limparFormPedido();
+              toast("Pedido cancelado. Estoque e financeiro não mudaram.");
+            }).catch(function(e){
+              toast(e && e.codigo === "pedido-nao-pendente"
+                ? "Este pedido já foi entregue ou cancelado em outro aparelho."
+                : "Erro ao cancelar o pedido. Tente de novo.");
+            });
+          });
+      }
+
+      function abrirEntregaPedido(p){
+        if (!pedidoPodeEntregar(p)) { toast("Este pedido já foi entregue ou cancelado e não pode ser entregue de novo."); return; }
+        S.entregaPedido = {
+          pedidoId: p.id,
+          itens: itensDoPedido(p).map(function(i){
+            return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:Number(i.qtd) || 0, precoUnit:Number(i.precoUnit) || 0 };
+          }),
+          localId: "empresa",
+          forma: "prazo",
+          vencimento: somarDias(hojeISO(), 7)
+        };
+        renderEntregaModal();
+      }
+      function sincronizarEntregaDom(){
+        var e = S.entregaPedido;
+        if (!e) return;
+        document.querySelectorAll("[data-entrega-qtd]").forEach(function(inp){
+          var i = e.itens[parseInt(inp.getAttribute("data-entrega-qtd"), 10)];
+          if (i) i.qtd = parseInt(inp.value, 10) || 0;
+        });
+        document.querySelectorAll("[data-entrega-preco]").forEach(function(inp){
+          var i = e.itens[parseInt(inp.getAttribute("data-entrega-preco"), 10)];
+          if (i) i.precoUnit = numSimples(inp.value);
+        });
+        var loc = $("ent-local"); if (loc) e.localId = loc.value;
+        var forma = $("ent-forma"); if (forma) e.forma = forma.value;
+        var venc = $("ent-venc"); if (venc && venc.value) e.vencimento = venc.value;
+      }
+      function renderEntregaModal(){
+        var e = S.entregaPedido;
+        if (!e) return;
+        var p = S.pedidos.find(function(x){ return x.id === e.pedidoId; });
+        if (!p) { $("modal-root").innerHTML = ""; S.entregaPedido = null; return; }
+        var opcoesLocal = '<option value="empresa"' + (e.localId === "empresa" ? " selected" : "") + '>Empresa (sai da empresa)</option>' +
+          '<option value="' + esc(p.clienteId) + '"' + (e.localId === p.clienteId ? " selected" : "") + '>Consignado no pesqueiro (' + esc(p.clienteNome) + ')</option>';
+        var itensHtml = e.itens.map(function(i, idx){
+          var disp = qtdEm(i.produtoId, e.localId);
+          return '<div class="entrega-item"><div class="nome">' + esc(i.produtoNome) +
+            '<div class="s" style="font-size:13px;color:var(--ink2);font-weight:500">Estoque em ' + esc(nomeLocal(e.localId)) + ': ' + disp + ' pacotes</div>' +
+            '<button class="btn small warnbtn" type="button" data-entrega-remover="' + idx + '">Remover</button></div>' +
+            '<div><label>Quantidade</label><input class="input" type="number" min="1" step="1" inputmode="numeric" data-entrega-qtd="' + idx + '" value="' + i.qtd + '" /></div>' +
+            '<div><label>Preço un. (R$)</label><input class="input" type="number" min="0" step="0.01" inputmode="decimal" data-entrega-preco="' + idx + '" value="' + i.precoUnit + '" /></div></div>';
+        }).join("");
+        var opcoesProduto = opcoesProdutos().map(function(o){
+          return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
+        }).join("");
+        $("modal-root").innerHTML =
+          '<div class="modal-veil" id="entrega-pedido-veil"><div class="modal modal-entrega">' +
+          '<button class="btn small ghost fechar-topo" type="button" data-fechar-entrega="1">Voltar</button>' +
+          '<h3>Entregar pedido</h3>' +
+          '<p>' + esc(p.clienteNome) + ' · entrega prevista ' + fmtData(p.dataEntrega) + ' ' + seloPedido(p, hojeISO()) + '<br>' +
+          'Confira o que ele pegou de verdade: dá para mudar quantidades e preços, adicionar e remover item. Só ao confirmar a venda é gerada e o estoque baixa.</p>' +
+          '<div class="field"><label for="ent-local">Sai de onde?</label><select class="input" id="ent-local">' + opcoesLocal + '</select></div>' +
+          itensHtml +
+          '<hr class="divider" /><p class="mini"><strong>Adicionar outro item na entrega</strong></p>' +
+          '<div class="field"><label for="ent-novo-produto">Produto</label><select class="input" id="ent-novo-produto">' + opcoesProduto + '</select></div>' +
+          '<div class="row2"><div class="field"><label for="ent-novo-qtd">Quantidade</label>' +
+          '<input class="input" id="ent-novo-qtd" type="number" min="1" step="1" inputmode="numeric" placeholder="0" /></div>' +
+          '<div class="field"><label for="ent-novo-preco">Preço unitário (R$)</label>' +
+          '<input class="input" id="ent-novo-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" /></div></div>' +
+          '<button class="btn soft block" type="button" data-entrega-adicionar="1">+ Adicionar item à entrega</button>' +
+          '<hr class="divider" />' +
+          '<div class="field"><label for="ent-forma">Pagamento</label><select class="input" id="ent-forma">' +
+          '<option value="prazo"' + (e.forma === "prazo" ? " selected" : "") + '>A prazo (gera conta a receber)</option>' +
+          '<option value="vista"' + (e.forma === "vista" ? " selected" : "") + '>À vista (já recebido)</option></select></div>' +
+          '<div class="field' + (e.forma === "vista" ? " hidden" : "") + '" id="wrap-ent-venc"><label for="ent-venc">Vencimento do recebimento</label>' +
+          '<input class="input" id="ent-venc" type="date" value="' + esc(e.vencimento) + '" /></div>' +
+          '<div class="field"><label>Total da venda</label><div class="qtd" id="ent-total">' + fmtBRL(totalItensPedido(e.itens)) + '</div></div>' +
+          '<div class="actions-row"><button class="btn" type="button" id="btn-confirmar-entrega" data-confirmar-entrega="1">Confirmar entrega e gerar venda</button>' +
+          '<button class="btn ghost" type="button" data-fechar-entrega="1">Voltar</button></div>' +
+          '</div></div>';
+        var novoProd = $("ent-novo-produto");
+        function precoNovo(){
+          var prod = S.produtos.find(function(x){ return x.id === novoProd.value; });
+          if (prod) $("ent-novo-preco").value = prod.preco ? String(prod.preco) : "";
+        }
+        if (novoProd) { novoProd.addEventListener("change", precoNovo); precoNovo(); }
+        $("ent-local").addEventListener("change", function(){ sincronizarEntregaDom(); renderEntregaModal(); });
+        $("ent-forma").addEventListener("change", function(){ sincronizarEntregaDom(); renderEntregaModal(); });
+        document.querySelectorAll("[data-entrega-qtd],[data-entrega-preco]").forEach(function(inp){
+          inp.addEventListener("input", function(){
+            sincronizarEntregaDom();
+            $("ent-total").textContent = fmtBRL(totalItensPedido(S.entregaPedido.itens));
+          });
+        });
+      }
+      function confirmarEntregaPedido(){
+        if (S.salvandoEntrega || !S.entregaPedido) return;
+        sincronizarEntregaDom();
+        var e = S.entregaPedido;
+        var p = S.pedidos.find(function(x){ return x.id === e.pedidoId; });
+        if (!pedidoPodeEntregar(p)) { toast("Este pedido já foi entregue ou cancelado e não pode ser entregue de novo."); return; }
+        var itens = e.itens.filter(function(i){ return i.qtd > 0; });
+        if (!itens.length) { toast("A entrega precisa de pelo menos um item com quantidade."); return; }
+        if (itens.some(function(i){ return i.precoUnit < 0; })) { toast("Informe preços válidos nos itens."); return; }
+        var faltaLocal = faltaEstoqueItens(itens, S.estoque, e.localId);
+        if (faltaLocal) {
+          toast("Estoque insuficiente de " + nomeProduto(faltaLocal.produtoId) + " em " + nomeLocal(e.localId) +
+            ": tem " + faltaLocal.tem + " pacotes e a entrega pede " + faltaLocal.pede + ". Nada foi gravado e o pedido continua pendente.");
+          return;
+        }
+        var itensGravados = itens.map(function(i){
+          return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
+                   subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
+        });
+        var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
+        var total = totalItensPedido(itensGravados);
+        var hoje = hojeISO();
+        var pedidoRef = db.collection("pedidos").doc(p.id);
+        var vendaRef = db.collection("vendas").doc();
+        var contaRef = db.collection("contas").doc();
+        var necessario = {};
+        itensGravados.forEach(function(i){ necessario[i.produtoId] = (necessario[i.produtoId] || 0) + i.qtd; });
+        var estoqueRefs = Object.keys(necessario).map(function(pid){
+          return { pid:pid, ref:db.collection("estoque").doc(pid + "__" + e.localId) };
+        });
+        var primeiro = itensGravados[0];
+        S.salvandoEntrega = true;
+        var btn = $("btn-confirmar-entrega"); if (btn) btn.disabled = true;
+        db.runTransaction(function(tx){
+          var leituras = [tx.get(pedidoRef)].concat(estoqueRefs.map(function(x){ return tx.get(x.ref); }));
+          return Promise.all(leituras).then(function(snaps){
+            var snapPedido = snaps[0];
+            if (!snapPedido.exists || snapPedido.data().status !== "pendente") throw { codigo:"pedido-nao-pendente" };
+            estoqueRefs.forEach(function(x, idx){
+              var snap = snaps[idx + 1];
+              var tem = snap.exists ? (Number(snap.data().qtd) || 0) : 0;
+              if (tem < necessario[x.pid]) throw { codigo:"estoque", produtoId:x.pid, tem:tem, pede:necessario[x.pid] };
+              x.tem = tem;
+            });
+            tx.set(vendaRef, {
+              clienteId: p.clienteId, clienteNome: p.clienteNome,
+              localId: e.localId, localNome: nomeLocal(e.localId),
+              produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
+              qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+              itens: itensGravados, qtdTotal: qtdTotal, total: total,
+              forma: e.forma, data: hoje, contaId: contaRef.id, pedidoId: p.id,
+              criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            tx.set(contaRef, {
+              tipo: "receber",
+              descricao: itensGravados.length > 1
+                ? "Venda: " + itensGravados.length + " itens (" + qtdTotal + " un.) · " + p.clienteNome
+                : "Venda: " + primeiro.produtoNome + " · " + primeiro.qtd + " un. · " + p.clienteNome,
+              categoria: "Vendas", valor: total,
+              vencimento: e.forma === "vista" ? hoje : (e.vencimento || somarDias(hoje, 7)),
+              status: e.forma === "vista" ? "pago" : "pendente",
+              dataPagamento: e.forma === "vista" ? hoje : "",
+              clienteId: p.clienteId, vendaId: vendaRef.id, pedidoId: p.id, origem: "venda"
+            });
+            estoqueRefs.forEach(function(x){
+              tx.set(x.ref, { produtoId:x.pid, localId:e.localId, produtoNome:nomeProduto(x.pid),
+                localNome:nomeLocal(e.localId), qtd:x.tem - necessario[x.pid] }, { merge:true });
+            });
+            itensGravados.forEach(function(i){
+              tx.set(db.collection("movimentacoes").doc(), {
+                tipo:"venda", produtoId:i.produtoId, produtoNome:i.produtoNome,
+                deId:e.localId, deNome:nomeLocal(e.localId), qtd:i.qtd,
+                obs:"Entrega do pedido para " + p.clienteNome, data:hoje,
+                criadoEm:firebase.firestore.FieldValue.serverTimestamp()
+              });
+            });
+            tx.set(pedidoRef, {
+              status:"entregue", entregueEmData:hoje, vendaId:vendaRef.id, contaId:contaRef.id,
+              itensEntregues:itensGravados, totalEntregue:total,
+              atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge:true });
+          });
+        }).then(function(){
+          S.entregaPedido = null;
+          $("modal-root").innerHTML = "";
+          if ($("pd-id").value === p.id) limparFormPedido();
+          toast("Pedido entregue e venda gerada: " + fmtBRL(total) + (e.forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
+        }).catch(function(err){
+          if (err && err.codigo === "pedido-nao-pendente") {
+            toast("Este pedido já foi entregue ou cancelado em outro aparelho. Nada foi gravado de novo.");
+          } else if (err && err.codigo === "estoque") {
+            toast("Estoque insuficiente de " + nomeProduto(err.produtoId) + " em " + nomeLocal(e.localId) +
+              ": tem " + err.tem + " pacotes e a entrega pede " + err.pede + ". Nada foi gravado e o pedido continua pendente.");
+          } else {
+            toast("Erro ao entregar o pedido. Nada foi gravado, tente de novo.");
+          }
+          var b = $("btn-confirmar-entrega"); if (b) b.disabled = false;
+        }).then(function(){ S.salvandoEntrega = false; });
+      }
+
       /* ================= Ações: vendas ================= */
       $("form-venda").addEventListener("submit", function(ev){
         ev.preventDefault();
@@ -2593,6 +3165,59 @@
           $("modal-root").innerHTML = "";
           return;
         }
+
+        if (alvo("data-ir-pedidos")) { irPara("pedidos"); return; }
+        var rpi = alvo("data-remover-item-pedido");
+        if (rpi) {
+          S.carrinhoPedido.splice(parseInt(rpi.getAttribute("data-remover-item-pedido"), 10), 1);
+          renderCarrinhoPedido();
+          return;
+        }
+        var epd = alvo("data-editar-pedido");
+        if (epd) {
+          var pedEdit = S.pedidos.find(function(x){ return x.id === epd.getAttribute("data-editar-pedido"); });
+          if (pedEdit) editarPedido(pedEdit);
+          return;
+        }
+        var cpd = alvo("data-cancelar-pedido");
+        if (cpd) {
+          var pedCancel = S.pedidos.find(function(x){ return x.id === cpd.getAttribute("data-cancelar-pedido"); });
+          if (pedCancel) cancelarPedido(pedCancel);
+          return;
+        }
+        var dpd = alvo("data-entregar-pedido");
+        if (dpd) {
+          var pedEntrega = S.pedidos.find(function(x){ return x.id === dpd.getAttribute("data-entregar-pedido"); });
+          if (pedEntrega) abrirEntregaPedido(pedEntrega);
+          return;
+        }
+        if (alvo("data-fechar-entrega") || t.id === "entrega-pedido-veil") {
+          S.entregaPedido = null;
+          $("modal-root").innerHTML = "";
+          return;
+        }
+        var eri = alvo("data-entrega-remover");
+        if (eri && S.entregaPedido) {
+          sincronizarEntregaDom();
+          S.entregaPedido.itens.splice(parseInt(eri.getAttribute("data-entrega-remover"), 10), 1);
+          renderEntregaModal();
+          return;
+        }
+        if (alvo("data-entrega-adicionar") && S.entregaPedido) {
+          sincronizarEntregaDom();
+          var novoPid = $("ent-novo-produto").value;
+          var novoQtd = parseInt($("ent-novo-qtd").value, 10);
+          var novoPreco = numSimples($("ent-novo-preco").value);
+          if (!novoPid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (isNaN(novoQtd) || novoQtd <= 0) { toast("Informe a quantidade do item que vai adicionar."); return; }
+          if (novoPreco < 0) { toast("Informe um preço válido para o item."); return; }
+          var jaTem = S.entregaPedido.itens.find(function(i){ return i.produtoId === novoPid && i.precoUnit === novoPreco; });
+          if (jaTem) jaTem.qtd += novoQtd;
+          else S.entregaPedido.itens.push({ produtoId:novoPid, produtoNome:nomeProduto(novoPid), qtd:novoQtd, precoUnit:novoPreco });
+          renderEntregaModal();
+          return;
+        }
+        if (alvo("data-confirmar-entrega")) { confirmarEntregaPedido(); return; }
         var ri = alvo("data-remover-item");
         if (ri) {
           S.carrinhoVenda.splice(parseInt(ri.getAttribute("data-remover-item"), 10), 1);
