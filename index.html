@@ -720,15 +720,14 @@
                 <div class="field">
                   <label for="c-cat">Categoria</label>
                   <input class="input" id="c-cat" type="text" list="c-cat-lista" placeholder="Ex.: Insumos, Combustível" />
-                <datalist id="c-cat-lista"><option value="Doação"></option><option value="Patrocínio"></option><option value="Venda anterior"></option><option value="Vendas"></option><option value="Insumos"></option><option value="Combustível"></option></datalist>
+                <datalist id="c-cat-lista"><option value="Doação"></option><option value="Patrocínio"></option><option value="Vendas"></option><option value="Insumos"></option><option value="Combustível"></option></datalist>
                 </div>
               </div>
               <div class="actions-row" style="margin:0 0 10px">
                 <button class="btn small soft" type="button" data-cat-rapida="Doação">Doação</button>
                 <button class="btn small soft" type="button" data-cat-rapida="Patrocínio">Patrocínio</button>
-                <button class="btn small soft" type="button" data-cat-rapida="Venda anterior">Venda anterior</button>
               </div>
-              <p class="hint">Doação e patrocínio em dinheiro mexem só no financeiro, sem tocar no estoque. Para doar pacotes, use Estoque, movimentação “Doação / brinde”.</p>
+              <p class="hint">Doação e patrocínio em dinheiro mexem só no financeiro, sem tocar no estoque. Para doar pacotes, use Estoque, movimentação “Doação / brinde”. Venda anterior, que já saiu do estoque, lança na aba Vendas, ligada ao cliente.</p>
               <div class="row2">
                 <label class="checkline"><input type="checkbox" id="c-cartao" /> Cartão</label>
                 <label class="checkline"><input type="checkbox" id="c-avista" /> À vista</label>
@@ -1390,7 +1389,6 @@
          financeiro. Nenhuma delas toca no estoque. */
       function categoriaRapida(nome){
         if (nome === "Doação" || nome === "Patrocínio") return { categoria:nome, tipo:"pagar" };
-        if (nome === "Venda anterior") return { categoria:nome, tipo:"receber" };
         return { categoria:nome || "", tipo:"" };
       }
       /* Venda anterior ao sistema: o produto já saiu do estoque antes do
@@ -2138,10 +2136,14 @@
       }
 
       /* ================= Estoque ================= */
-      function preencherSelect(sel, opcoes, valorAtual){
+      function preencherSelect(sel, opcoes, valorAtual, placeholder){
         var atual = valorAtual != null ? valorAtual : sel.value;
-        sel.innerHTML = opcoes.map(function(o){ return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join("");
-        if (atual && opcoes.some(function(o){ return o.value === atual; })) sel.value = atual;
+        // Placeholder sem valor: o formulario abre sem cliente/produto/local
+        // escolhido, para nao lancar no primeiro da lista por distracao.
+        // A escolha ja feita pelo usuario e preservada nas atualizacoes da tela.
+        sel.innerHTML = (placeholder ? '<option value="">' + esc(placeholder) + '</option>' : "") +
+          opcoes.map(function(o){ return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join("");
+        sel.value = (atual && opcoes.some(function(o){ return o.value === atual; })) ? atual : "";
       }
       function opcoesProdutos(){ return S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){ return { value:p.id, label:p.nome }; }); }
       function opcoesLocais(){ return locais().map(function(l){ return { value:l.id, label:l.nome }; }); }
@@ -2194,9 +2196,9 @@
         $("estoque-locais").innerHTML = html || '<div class="card"><p class="empty">Cadastre produtos e clientes para ver o estoque.</p></div>';
         renderSaidasDia();
 
-        preencherSelect($("mov-produto"), opcoesProdutos());
-        preencherSelect($("mov-de"), opcoesLocais());
-        preencherSelect($("mov-para"), opcoesLocais());
+        preencherSelect($("mov-produto"), opcoesProdutos(), null, "Selecione o produto");
+        preencherSelect($("mov-de"), opcoesLocais(), null, "Selecione a origem");
+        preencherSelect($("mov-para"), opcoesLocais(), null, "Selecione o destino");
         ajustarCamposMov();
 
         if (S.movs.length) {
@@ -2237,7 +2239,7 @@
       function preencherCustoEntrada(forcar){
         var pid = $("mov-produto").value;
         var prod = S.produtos.find(function(x){ return x.id === pid; });
-        if (!prod) return;
+        if (!prod) { $("mov-custo").value = ""; return; }
         if (S.movCustoProdutoId !== pid) { S.movCustoProdutoId = pid; S.movCustoEditado = false; }
         if (forcar || !S.movCustoEditado) {
           if (document.activeElement !== $("mov-custo") || forcar) {
@@ -2254,8 +2256,11 @@
         $("mov-obs-label").textContent = tipo === "doacao" ? "Destino / observação (ex.: amostra para pescador)" : "Observação (opcional)";
         $("mov-obs").placeholder = tipo === "doacao" ? "Ex.: amostra para pescador, propaganda" : "Ex.: entrega de sexta-feira";
         $("mov-qtd-label").textContent = tipo === "ajuste" ? "Nova quantidade total no local (pacotes)" : "Quantidade (pacotes)";
+        // Lado natural ja vem claro (empresa); o outro lado ele escolhe,
+        // para nao lancar no pesqueiro errado nem criar escolha desnecessaria.
+        if (tipo === "entrada" && !$("mov-para").value) { $("mov-para").value = "empresa"; }
+        if (tipo === "transferencia" && !$("mov-de").value) { $("mov-de").value = "empresa"; }
         if (tipo === "devolucao") { $("mov-para").value = "empresa"; }
-        if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
       }
       $("mov-tipo").addEventListener("change", ajustarCamposMov);
       $("mov-produto").addEventListener("change", function(){
@@ -2321,8 +2326,8 @@
             : "+ Novo pedido";
           btnNovo.setAttribute("aria-expanded", S.formPedidoAberto ? "true" : "false");
         }
-        preencherSelect($("pd-cliente"), opcoesClientesPedido());
-        preencherSelect($("pd-produto"), opcoesProdutosPedido());
+        preencherSelect($("pd-cliente"), opcoesClientesPedido(), null, "Selecione o cliente");
+        preencherSelect($("pd-produto"), opcoesProdutosPedido(), null, "Selecione o produto");
         if (!$("pd-entrega").value) $("pd-entrega").value = hojeISO();
         atualizarPrecoPedido(false);
         renderCarrinhoPedido();
@@ -2407,7 +2412,8 @@
       }
       function atualizarPrecoPedido(forcar){
         var prod = S.produtos.find(function(x){ return x.id === $("pd-produto").value; });
-        if (prod && (forcar || !$("pd-preco").value)) $("pd-preco").value = prod.preco ? String(prod.preco) : "";
+        if (!prod) $("pd-preco").value = "";
+        else if (forcar || !$("pd-preco").value) $("pd-preco").value = prod.preco ? String(prod.preco) : "";
         atualizarTotalPedido();
       }
       function atualizarTotalPedido(){
@@ -2432,13 +2438,14 @@
         var pid = $("pd-produto").value;
         var qtd = parseInt($("pd-qtd").value, 10);
         var preco = numSimples($("pd-preco").value);
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto antes de adicionar o item." : "Cadastre um produto primeiro, na aba Estoque."); return; }
         if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
         if (preco < 0) { toast("Informe um preço válido para o item."); return; }
         var existente = S.carrinhoPedido.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
         if (existente) existente.qtd += qtd;
         else S.carrinhoPedido.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
         $("pd-qtd").value = "";
+        $("pd-produto").value = ""; $("pd-preco").value = "";
         renderCarrinhoPedido();
         toast("Item adicionado ao pedido. Adicione outro ou toque em Salvar pedido.");
       }
@@ -2476,10 +2483,10 @@
 
       /* ================= Vendas ================= */
       function renderVendas(){
-        preencherSelect($("v-cliente"), opcoesClientes());
-        preencherSelect($("va-cliente"), opcoesClientes());
+        preencherSelect($("v-cliente"), opcoesClientes(), null, "Selecione o cliente");
+        preencherSelect($("va-cliente"), opcoesClientes(), null, "Selecione o cliente");
         if (!$("va-venc").value) $("va-venc").value = somarDias(hojeISO(), 7);
-        preencherSelect($("v-produto"), opcoesProdutos());
+        preencherSelect($("v-produto"), opcoesProdutos(), null, "Selecione o produto");
         atualizarLocalVenda();
         atualizarPrecoVenda(false);
         if (!$("v-venc").value) $("v-venc").value = somarDias(hojeISO(), 7);
@@ -2497,11 +2504,14 @@
         var c = S.clientes.find(function(x){ return x.id === cid; });
         var opcoes = [{ value:"empresa", label:"Empresa (sai da empresa)" }];
         if (c) opcoes.push({ value:c.id, label:"Consignado no pesqueiro (" + c.nome + ")" });
-        preencherSelect($("v-local"), opcoes);
+        var localAtual = $("v-local").value;
+        preencherSelect($("v-local"), opcoes,
+          opcoes.some(function(o){ return o.value === localAtual; }) ? localAtual : "empresa");
       }
       function atualizarPrecoVenda(forcar){
         var p = S.produtos.find(function(x){ return x.id === $("v-produto").value; });
-        if (p && (forcar || !$("v-preco").value)) $("v-preco").value = p.preco ? String(p.preco) : "";
+        if (!p) $("v-preco").value = "";
+        else if (forcar || !$("v-preco").value) $("v-preco").value = p.preco ? String(p.preco) : "";
         atualizarTotalVenda();
       }
       function totalCarrinho(){
@@ -2537,13 +2547,14 @@
         var pid = $("v-produto").value;
         var qtd = parseInt($("v-qtd").value, 10);
         var preco = numSimples($("v-preco").value);
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto antes de adicionar o item." : "Cadastre um produto primeiro, na aba Estoque."); return; }
         if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
         if (preco < 0) { toast("Informe um preço válido para o item."); return; }
         var existente = S.carrinhoVenda.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
         if (existente) existente.qtd += qtd;
         else S.carrinhoVenda.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
         $("v-qtd").value = "";
+        $("v-produto").value = ""; $("v-preco").value = "";
         renderCarrinho();
         toast("Item adicionado à venda. Adicione outro ou toque em Registrar venda.");
       }
@@ -3016,7 +3027,9 @@
         var de = $("mov-de").value, para = $("mov-para").value;
         var qtd = parseInt($("mov-qtd").value, 10);
         var obs = $("mov-obs").value.trim();
-        if (!pid) { toast("Cadastre um produto primeiro."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto da movimentação." : "Cadastre um produto primeiro, nesta aba."); return; }
+        if ((tipo === "entrada" || tipo === "ajuste" || tipo === "transferencia" || tipo === "devolucao") && !para) { toast("Selecione o destino da movimentação."); return; }
+        if ((tipo === "transferencia" || tipo === "devolucao" || tipo === "perda" || tipo === "doacao") && !de) { toast("Selecione a origem da movimentação."); return; }
         if (isNaN(qtd) || (tipo !== "ajuste" && qtd <= 0) || (tipo === "ajuste" && qtd < 0)) { toast("Informe uma quantidade válida."); return; }
         var batch = db.batch();
         var custoEntradaInfo = null;
@@ -3052,9 +3065,10 @@
         }
         batch.commit().then(function(){
           $("mov-qtd").value = ""; $("mov-obs").value = "";
+          $("mov-produto").value = "";
           if (tipo === "entrada" && custoEntradaInfo) {
-            S.movCustoEditado = false; S.movCustoProdutoId = pid;
-            $("mov-custo").value = custoEntradaInfo.custoMedioNovo > 0 ? String(custoEntradaInfo.custoMedioNovo) : "";
+            S.movCustoEditado = false; S.movCustoProdutoId = "";
+            $("mov-custo").value = "";
             toast(custoEntradaInfo.custoMedioNovo !== custoEntradaInfo.custoAnterior
               ? "Entrada registrada. Custo médio de " + nomeProduto(pid) + " virou " + fmtBRL(custoEntradaInfo.custoMedioNovo) + "."
               : "Entrada registrada, custo médio mantido em " + fmtBRL(custoEntradaInfo.custoMedioNovo) + ".");
@@ -3146,7 +3160,7 @@
         ev.preventDefault();
         if (S.salvandoPedido) return;
         var cid = $("pd-cliente").value;
-        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente do pedido." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
         var dataEntrega = $("pd-entrega").value;
         if (!dataEntrega) { toast("Informe a data combinada da entrega."); return; }
         var itens = S.carrinhoPedido.slice();
@@ -3154,7 +3168,7 @@
           var pid0 = $("pd-produto").value;
           var qtd0 = parseInt($("pd-qtd").value, 10);
           var preco0 = numSimples($("pd-preco").value);
-          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!pid0) { toast(opcoesProdutos().length ? "Selecione o produto do pedido, ou adicione os itens um a um." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade do pedido, ou adicione os itens um a um."); return; }
           if (preco0 < 0) { toast("Informe um preço válido."); return; }
           itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
@@ -3292,7 +3306,7 @@
             '<div><label>Quantidade</label><input class="input" type="number" min="1" step="1" inputmode="numeric" data-entrega-qtd="' + idx + '" value="' + i.qtd + '" /></div>' +
             '<div><label>Preço un. (R$)</label><input class="input" type="number" min="0" step="0.01" inputmode="decimal" data-entrega-preco="' + idx + '" value="' + i.precoUnit + '" /></div></div>';
         }).join("");
-        var opcoesProduto = opcoesProdutos().map(function(o){
+        var opcoesProduto = '<option value="">Selecione o produto</option>' + opcoesProdutos().map(function(o){
           return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
         }).join("");
         $("modal-root").innerHTML =
@@ -3324,7 +3338,7 @@
         var novoProd = $("ent-novo-produto");
         function precoNovo(){
           var prod = S.produtos.find(function(x){ return x.id === novoProd.value; });
-          if (prod) $("ent-novo-preco").value = prod.preco ? String(prod.preco) : "";
+          $("ent-novo-preco").value = prod && prod.preco ? String(prod.preco) : "";
         }
         if (novoProd) { novoProd.addEventListener("change", precoNovo); precoNovo(); }
         $("ent-local").addEventListener("change", function(){ sincronizarEntregaDom(); renderEntregaModal(); });
@@ -3455,7 +3469,7 @@
         var cid = $("v-cliente").value;
         var localId = $("v-local").value;
         var forma = $("v-forma").value;
-        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente da venda." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
         // Itens da venda: os adicionados no carrinho; se nenhum foi adicionado,
         // vale o item preenchido nos campos (jeito antigo, um produto só).
         var itens = S.carrinhoVenda.slice();
@@ -3463,7 +3477,7 @@
           var pid0 = $("v-produto").value;
           var qtd0 = parseInt($("v-qtd").value, 10);
           var preco0 = numSimples($("v-preco").value);
-          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!pid0) { toast(opcoesProdutos().length ? "Selecione o produto da venda, ou adicione os itens um a um." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade da venda, ou adicione os itens um a um."); return; }
           if (preco0 < 0) { toast("Informe um preço válido."); return; }
           itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
@@ -3525,7 +3539,11 @@
         if (btnVenda) btnVenda.disabled = true;
         batch.commit().then(function(){
           S.carrinhoVenda = [];
-          $("v-qtd").value = "";
+          $("v-qtd").value = ""; $("v-preco").value = "";
+          $("v-cliente").value = ""; $("v-produto").value = "";
+          $("v-forma").value = "prazo"; $("wrap-v-venc").classList.remove("hidden");
+          $("v-venc").value = somarDias(hojeISO(), 7);
+          atualizarLocalVenda();
           renderCarrinho();
           toast("Venda registrada: " + fmtBRL(total) + (forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
         }).catch(function(){
@@ -3630,7 +3648,7 @@
         ev.preventDefault();
         if (S.salvandoVendaAnterior) return;
         var cid = $("va-cliente").value;
-        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente da venda anterior." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
         var valor = numSimples($("va-valor").value);
         if (!(valor > 0)) { toast("Informe o valor a receber, maior que zero."); return; }
         var cliente = S.clientes.find(function(x){ return x.id === cid; });
@@ -3642,7 +3660,7 @@
         S.salvandoVendaAnterior = true;
         var btn = $("btn-va-salvar"); btn.disabled = true;
         db.collection("contas").add(dados).then(function(){
-          $("va-valor").value = ""; $("va-desc").value = "";
+          $("va-valor").value = ""; $("va-desc").value = ""; $("va-cliente").value = "";
           toast("Venda anterior lançada só no financeiro: " + fmtBRL(valor) +
             (dados.status === "pago" ? " já recebido." : " a receber de " + (dados.clienteNome || "cliente") + ".") +
             " Estoque não foi mexido.");
@@ -3823,7 +3841,7 @@
           var novoPid = $("ent-novo-produto").value;
           var novoQtd = parseInt($("ent-novo-qtd").value, 10);
           var novoPreco = numSimples($("ent-novo-preco").value);
-          if (!novoPid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!novoPid) { toast(opcoesProdutos().length ? "Selecione o produto que vai adicionar à entrega." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(novoQtd) || novoQtd <= 0) { toast("Informe a quantidade do item que vai adicionar."); return; }
           if (novoPreco < 0) { toast("Informe um preço válido para o item."); return; }
           var jaTem = S.entregaPedido.itens.find(function(i){ return i.produtoId === novoPid && i.precoUnit === novoPreco; });
