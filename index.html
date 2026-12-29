@@ -821,6 +821,7 @@
               <button class="btn block" type="submit" id="btn-pagamento">Registrar pagamento da mensalidade</button>
               <p class="hint" id="pg-hint">Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento.</p>
             </form>
+            <div id="admin-pagamentos-historico"></div>
             <hr class="divider" />
             <div id="admin-bloqueio"></div>
             <hr class="divider" />
@@ -873,6 +874,7 @@
 
     <div id="toast" class="toast" role="status"></div>
     <div id="modal-root"></div>
+    <div id="lembrete-root"></div>
 
     <script>
     (function(){
@@ -935,7 +937,9 @@
         custoGraficoAberto: false, // grafico de evolucao do custo medio recolhido por padrao
         movCustoEditado: false,    // ele alterou o custo da entrada nesta tela
         movCustoProdutoId: "",     // produto para o qual o custo da entrada foi preenchido
-        fluxoTudo: false       // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
+        fluxoTudo: false,      // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
+        lembreteMensalidadeAberto: false,
+        lembreteMensalidadeAgendado: false
       };
 
       var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
@@ -951,6 +955,67 @@
       function isoDe(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
       function fmtData(iso){ if(!iso) return "—"; var p = String(iso).split("-"); if(p.length !== 3) return esc(iso); return p[2] + "/" + p[1] + "/" + p[0]; }
       function somarDias(iso, dias){ var p = String(iso).split("-"); var d = new Date(+p[0], +p[1]-1, +p[2]); d.setDate(d.getDate() + dias); return isoDe(d); }
+      /* Data de hoje em America/Sao_Paulo, independente do fuso do aparelho.
+         Offline, o lembrete usa a ultima data conhecida gravada neste aparelho,
+         sem travar o app; sem registro anterior, usa a data atual de Sao Paulo. */
+      function dataSaoPauloISO(agora){
+        try {
+          var partes = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(agora || new Date());
+          var v = {};
+          partes.forEach(function(x){ v[x.type] = x.value; });
+          if (v.year && v.month && v.day) return v.year + "-" + v.month + "-" + v.day;
+        } catch(e) {}
+        return isoDe(agora || new Date());
+      }
+      function hojeLembreteISO(){
+        var hoje = dataSaoPauloISO();
+        try {
+          if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            var conhecida = localStorage.getItem("pirararaUltimaDataConhecida");
+            if (/^\d{4}-\d{2}-\d{2}$/.test(conhecida || "")) return conhecida;
+          } else {
+            localStorage.setItem("pirararaUltimaDataConhecida", hoje);
+          }
+        } catch(e) {}
+        return hoje;
+      }
+      function diferencaDiasISO(deISO, ateISO){
+        function ms(iso){ var p = String(iso || "").split("-"); return Date.UTC(+p[0], +p[1]-1, +p[2]); }
+        return Math.round((ms(ateISO) - ms(deISO)) / 86400000);
+      }
+      function ultimoDiaDoMes(ano, mes){ return new Date(Date.UTC(ano, mes, 0)).getUTCDate(); }
+      function somarUmMesMesmoDia(iso, diaPreferido){
+        var p = String(iso || "").split("-");
+        if (p.length !== 3) return "";
+        var ano = +p[0], mes = +p[1] + 1;
+        if (mes > 12) { mes = 1; ano++; }
+        var dia = Math.min(Number(diaPreferido) || +p[2], ultimoDiaDoMes(ano, mes));
+        return ano + "-" + pad(mes) + "-" + pad(dia);
+      }
+      /* Estado do lembrete a partir da configuracao real lida do servidor.
+         Sem mensalidade definida, sem vencimento ou com acesso bloqueado,
+         nao ha popup: a tela de bloqueado e a aba Acesso ja avisam. */
+      function estadoLembreteMensalidade(config, hoje){
+        if (!config || config.bloqueado === true || config.mensalidadeDefinida !== true) return null;
+        var m = config.mensalidade || {};
+        var valor = Number(m.valor) || 0;
+        var vencimento = config.proximoVencimento || "";
+        if (!(valor > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return null;
+        var faltam = diferencaDiasISO(hoje, vencimento);
+        var tipo = faltam < 0 ? "vencido" : (faltam === 0 ? "hoje" : (faltam <= 3 ? "antes" : null));
+        if (!tipo) return null;
+        return { tipo:tipo, valor:valor, vencimento:vencimento, dia:Number(vencimento.slice(8,10)), faltam:faltam };
+      }
+      /* Um pagamento quita um ciclo: o proximo vencimento e o mesmo dia do
+         mes seguinte ao vencimento pago, pague adiantado ou atrasado. */
+      function proximoVencimentoAposPagamento(config, dataPagamento){
+        var m = (config && config.mensalidade) || {};
+        var dia = Number(m.diaVencimento) || 10;
+        if (config && /^\d{4}-\d{2}-\d{2}$/.test(config.proximoVencimento || "")) {
+          return somarUmMesMesmoDia(config.proximoVencimento, dia);
+        }
+        return proximoVencimentoAPartir(dataPagamento, dia);
+      }
       function mesKey(iso){ return String(iso || "").slice(0,7); }
       function mesAtual(){ return hojeISO().slice(0,7); }
       function nomeMes(key){ var nomes = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"]; var p = key.split("-"); return nomes[+p[1]-1] + "/" + p[0]; }
@@ -1029,6 +1094,7 @@
         }
         mostrarTela("app");
         renderTudo();
+        agendarLembreteMensalidade();
       }
 
       function preencherBloqueado(){
@@ -1206,7 +1272,7 @@
           S.user = user || null;
           S.admin = false;
           if (user) { S.saiuSemPermissao = false; iniciarListeners(); }
-          else { limparListeners(); S.listenerGen++; S.configLoaded = false; S.configErro = false; S.pinFormForcado = false; S.config = null; decidirTela(); }
+          else { limparListeners(); S.listenerGen++; S.configLoaded = false; S.configErro = false; S.pinFormForcado = false; S.config = null; S.lembreteMensalidadeAberto = false; if ($("lembrete-root")) $("lembrete-root").innerHTML = ""; decidirTela(); }
         });
       } else {
         decidirTela();
@@ -1336,10 +1402,68 @@
           $("pane-" + t).classList.toggle("hidden", t !== tab);
         });
         window.scrollTo(0, 0);
+        if (tab === "painel") agendarLembreteMensalidade();
       }
       document.querySelectorAll(".tabbar button").forEach(function(b){
         b.addEventListener("click", function(){ irPara(b.dataset.tab); });
       });
+
+      /* Lembrete gentil da mensalidade para o dono, no maximo um por dia
+         neste aparelho e so em momento seguro: Painel aberto, nenhum modal,
+         nenhum salvamento em andamento e nenhum campo em edicao. Se ele
+         abrir o app e for direto lancar algo, o aviso espera a volta ao
+         Painel. Fechar so remove o popup, sem recarregar nem limpar nada.
+         Administrador nao recebe o popup; pagamento registrado no servidor
+         avanca o vencimento e o aviso some em qualquer aparelho. */
+      function lembreteJaMostradoHoje(estado, hoje){
+        try {
+          var bruto = localStorage.getItem("pirararaLembreteMensalidade");
+          if (!bruto) return false;
+          var registro = JSON.parse(bruto);
+          return registro && registro.data === hoje && registro.vencimento === estado.vencimento;
+        } catch(e) { return false; }
+      }
+      function marcarLembreteMostradoHoje(estado, hoje){
+        try { localStorage.setItem("pirararaLembreteMensalidade", JSON.stringify({ data:hoje, vencimento:estado.vencimento })); } catch(e) {}
+      }
+      function momentoSeguroLembrete(){
+        if (!S.user || !S.configLoaded || S.admin || papelUsuario() !== "dono") return false;
+        if ($("app").classList.contains("hidden") || S.tab !== "painel") return false;
+        if (S.lembreteMensalidadeAberto || $("modal-root").innerHTML.trim()) return false;
+        if (S.salvandoVenda || S.salvandoVendaAnterior || S.salvandoPedido || S.salvandoEntrega) return false;
+        var ativo = document.activeElement;
+        if (ativo && /^(INPUT|SELECT|TEXTAREA)$/.test(ativo.tagName || "")) return false;
+        return true;
+      }
+      function agendarLembreteMensalidade(){
+        if (S.lembreteMensalidadeAgendado || S.lembreteMensalidadeAberto) return;
+        S.lembreteMensalidadeAgendado = true;
+        setTimeout(function(){
+          S.lembreteMensalidadeAgendado = false;
+          mostrarLembreteMensalidadeSeDevido();
+        }, 700);
+      }
+      function mostrarLembreteMensalidadeSeDevido(){
+        if (!momentoSeguroLembrete()) return;
+        var hoje = hojeLembreteISO();
+        var estado = estadoLembreteMensalidade(S.config, hoje);
+        if (!estado || lembreteJaMostradoHoje(estado, hoje)) return;
+        marcarLembreteMostradoHoje(estado, hoje);
+        S.lembreteMensalidadeAberto = true;
+        var texto = estado.tipo === "antes"
+          ? "Lembrete: a mensalidade do sistema vence dia " + estado.dia + ". Valor " + fmtBRL(estado.valor) + "."
+          : estado.tipo === "hoje"
+            ? "A mensalidade do sistema vence hoje, dia " + estado.dia + ". Valor " + fmtBRL(estado.valor) + "."
+            : "A mensalidade venceu dia " + estado.dia + ". Assim que pagar, o aviso some.";
+        var root = $("lembrete-root");
+        root.innerHTML = '<div class="modal-veil"><div class="modal" role="dialog" aria-modal="true" aria-label="Lembrete da mensalidade">' +
+          '<h3>Lembrete da mensalidade</h3><p>' + esc(texto) + '</p>' +
+          '<div class="actions-row"><button class="btn" id="lembrete-entendi" type="button">Entendi</button>' +
+          '<button class="btn ghost" id="lembrete-amanha" type="button">Lembrar amanhã</button></div></div></div>';
+        function fechar(){ root.innerHTML = ""; S.lembreteMensalidadeAberto = false; }
+        $("lembrete-entendi").onclick = fechar;
+        $("lembrete-amanha").onclick = fechar;
+      }
 
       function renderTudo(){
         if (!S.user || $("app").classList.contains("hidden")) { atualizarAcesso(); return; }
@@ -2885,7 +3009,14 @@
           $("pg-hint").textContent = definida
             ? "Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento."
             : "Defina valor e datas acima antes de registrar pagamento — por enquanto a mensalidade está em aberto.";
-          if (!$("pg-data").value) $("pg-data").value = hojeISO();
+          if (!$("pg-data").value) $("pg-data").value = hojeLembreteISO();
+          var historico = Array.isArray(c.historicoPagamentosMensalidade) ? c.historicoPagamentosMensalidade.slice() : [];
+          historico.sort(function(a,b){ return String(b.dataPagamento || "").localeCompare(String(a.dataPagamento || "")); });
+          $("admin-pagamentos-historico").innerHTML = historico.length
+            ? '<p class="mini" style="margin:12px 0 6px"><strong>Histórico de pagamentos da mensalidade</strong></p>' + historico.slice(0, 12).map(function(h){
+                return '<div class="kv"><span>' + esc(fmtData(h.dataPagamento)) + (h.vencimentoPago ? ' · venceu ' + esc(fmtData(h.vencimentoPago)) : '') + '</span><b>' + esc(fmtBRL(h.valor)) + '</b></div>';
+              }).join("")
+            : '<p class="hint">Nenhum pagamento da mensalidade registrado ainda neste histórico.</p>';
           $("admin-bloqueio").innerHTML = c.bloqueado
             ? '<p class="mini" style="margin-bottom:10px">O acesso do dono está <strong>bloqueado</strong>. Motivo: ' + esc(c.motivoBloqueio || "—") + '.</p><button class="btn block" type="button" id="btn-liberar">Liberar acesso do dono</button>'
             : '<div class="field"><label for="motivo-bloqueio">Motivo do bloqueio (aparece para o dono)</label><input class="input" id="motivo-bloqueio" type="text" value="Mensalidade em aberto" /></div><button class="btn danger block" type="button" id="btn-bloquear">Bloquear acesso do dono</button><p class="hint">Bloquear não apaga nada: estoque, vendas e financeiro ficam guardados e voltam quando liberar.</p>';
@@ -3034,21 +3165,71 @@
       });
 
       function proximoVencimentoAPartir(baseISO, dia){
-        var p = baseISO.split("-");
-        var cand = new Date(+p[0], +p[1]-1, dia);
-        if (isoDe(cand) <= baseISO) cand = new Date(+p[0], +p[1], dia);
-        return isoDe(cand);
+        var p = String(baseISO || "").split("-");
+        if (p.length !== 3) return "";
+        var ano = +p[0], mes = +p[1];
+        function candidato(a, m){
+          return a + "-" + pad(m) + "-" + pad(Math.min(Number(dia) || 10, ultimoDiaDoMes(a, m)));
+        }
+        var cand = candidato(ano, mes);
+        if (cand <= baseISO) {
+          mes++; if (mes > 12) { mes = 1; ano++; }
+          cand = candidato(ano, mes);
+        }
+        return cand;
       }
 
       $("form-pagamento").addEventListener("submit", function(ev){
         ev.preventDefault();
+        if (!S.admin) { toast("Só o administrador registra pagamento da mensalidade."); return; }
         if (!mensalidadeDefinida()) { toast("A mensalidade ainda está em aberto. Defina valor e datas antes de registrar pagamento."); return; }
-        var data = $("pg-data").value || hojeISO();
-        var dia = (S.config.mensalidade || {}).diaVencimento || 10;
-        var prox = proximoVencimentoAPartir(data, dia);
-        db.collection("config").doc("acesso").set({ ultimoPagamento:data, proximoVencimento:prox }, { merge:true })
-          .then(function(){ toast("Pagamento registrado. Próximo vencimento: " + fmtData(prox) + "."); })
-          .catch(function(){ toast("Erro ao registrar. Tente de novo."); });
+        var data = $("pg-data").value || hojeLembreteISO();
+        var valorAtual = Number((S.config.mensalidade || {}).valor) || 0;
+        var vencimentoPago = S.config.proximoVencimento || "";
+        var proxPrevisto = proximoVencimentoAposPagamento(S.config, data);
+        confirmar("Registrar pagamento da mensalidade?",
+          fmtBRL(valorAtual) + " recebido em " + fmtData(data) + (vencimentoPago ? ", referente ao vencimento de " + fmtData(vencimentoPago) : "") +
+          ". O próximo vencimento passa para " + fmtData(proxPrevisto) + " e o lembrete some para o dono.",
+          "Registrar pagamento", function(){
+            var ref = db.collection("config").doc("acesso");
+            var btn = $("btn-pagamento");
+            btn.disabled = true;
+            /* Transacao: rele a configuracao no servidor antes de gravar, para
+               dois registros ao mesmo tempo nao avancarem o vencimento duas
+               vezes nem perderem item do historico. O estado fica no Firestore,
+               entao o aviso some em qualquer aparelho do dono. */
+            db.runTransaction(function(tx){
+              return tx.get(ref).then(function(snap){
+                var cfg = snap.exists ? snap.data() : {};
+                if (cfg.mensalidadeDefinida !== true || !(Number((cfg.mensalidade || {}).valor) > 0)) {
+                  throw new Error("mensalidade-indefinida");
+                }
+                var prox = proximoVencimentoAposPagamento(cfg, data);
+                var historico = Array.isArray(cfg.historicoPagamentosMensalidade) ? cfg.historicoPagamentosMensalidade.slice() : [];
+                historico.push({
+                  dataPagamento:data,
+                  valor:Number((cfg.mensalidade || {}).valor) || 0,
+                  vencimentoPago:cfg.proximoVencimento || "",
+                  proximoVencimento:prox,
+                  registradoEm:dataSaoPauloISO()
+                });
+                tx.set(ref, {
+                  ultimoPagamento:data,
+                  proximoVencimento:prox,
+                  historicoPagamentosMensalidade:historico
+                }, { merge:true });
+                return prox;
+              });
+            }).then(function(prox){
+              btn.disabled = false;
+              toast("Pagamento registrado. Próximo vencimento: " + fmtData(prox) + ".");
+            }).catch(function(err){
+              btn.disabled = false;
+              toast(err && err.message === "mensalidade-indefinida"
+                ? "A mensalidade ainda está em aberto. Defina valor e datas antes de registrar pagamento."
+                : "Erro ao registrar. Verifique a conexão e tente de novo.");
+            });
+          });
       });
 
       $("btn-reset-senha").addEventListener("click", function(){
