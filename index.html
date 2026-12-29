@@ -402,7 +402,7 @@
           <div id="estoque-locais"></div>
           <div class="card">
             <h3>Saída da empresa por dia</h3>
-            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro e venda feita direto da empresa; venda consignada no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
+            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro, venda feita direto da empresa e doação/brinde saindo da empresa; venda ou doação de estoque consignado no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
             <div id="saidas-dia"></div>
           </div>
           <div class="card">
@@ -415,6 +415,7 @@
                   <option value="transferencia">Transferência para pesqueiro</option>
                   <option value="devolucao">Devolução do pesqueiro</option>
                   <option value="perda">Perda / descarte</option>
+                  <option value="doacao">Doação / brinde (só estoque)</option>
                   <option value="ajuste">Ajuste de contagem</option>
                 </select>
               </div>
@@ -434,8 +435,13 @@
                 <label for="mov-qtd" id="mov-qtd-label">Quantidade (pacotes)</label>
                 <input class="input" id="mov-qtd" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required />
               </div>
+              <div class="field" id="wrap-mov-custo">
+                <label for="mov-custo">Custo unitário desta entrada (R$)</label>
+                <input class="input" id="mov-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                <p class="hint">Já vem preenchido com o custo atual. Só mude se esta compra custou diferente: o app mistura com o estoque que já tinha e calcula o custo médio sozinho.</p>
+              </div>
               <div class="field">
-                <label for="mov-obs">Observação (opcional)</label>
+                <label for="mov-obs" id="mov-obs-label">Observação (opcional)</label>
                 <input class="input" id="mov-obs" type="text" placeholder="Ex.: entrega de sexta-feira" />
               </div>
               <button class="btn block" type="submit">Registrar movimentação</button>
@@ -462,7 +468,7 @@
                   <input class="input" id="p-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
                 </div>
                 <div class="field">
-                  <label for="p-custo">Custo (R$)</label>
+                  <label for="p-custo">Custo médio atual (R$)</label>
                   <input class="input" id="p-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
                 </div>
               </div>
@@ -597,6 +603,38 @@
             </form>
           </div>
           <div class="card">
+            <button class="btn soft block" type="button" id="btn-venda-anterior" aria-expanded="false">› Venda anterior, já saiu do estoque</button>
+            <form id="form-venda-anterior" class="hidden" style="margin-top:14px">
+              <p class="hint">Só financeiro: o produto já saiu do estoque antes do aplicativo, então esta venda gera somente a conta a receber do cliente. Não baixa estoque, não cria movimentação e não entra em produtos mais vendidos.</p>
+              <div class="field">
+                <label for="va-cliente">Cliente (pesqueiro)</label>
+                <select class="input" id="va-cliente"></select>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="va-valor">Valor a receber (R$)</label>
+                  <input class="input" id="va-valor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+                <div class="field">
+                  <label for="va-forma">Pagamento</label>
+                  <select class="input" id="va-forma">
+                    <option value="prazo">A prazo (conta a receber)</option>
+                    <option value="vista">À vista (já recebido)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="va-desc">Descrição</label>
+                <input class="input" id="va-desc" type="text" placeholder="Ex.: venda feita antes do aplicativo" />
+              </div>
+              <div class="field" id="wrap-va-venc">
+                <label for="va-venc">Vencimento do recebimento</label>
+                <input class="input" id="va-venc" type="date" />
+              </div>
+              <button class="btn block" type="submit" id="btn-va-salvar">Lançar venda anterior (só financeiro)</button>
+            </form>
+          </div>
+          <div class="card">
             <h3>Últimas vendas</h3>
             <div id="vendas-lista"></div>
           </div>
@@ -681,9 +719,15 @@
                 </div>
                 <div class="field">
                   <label for="c-cat">Categoria</label>
-                  <input class="input" id="c-cat" type="text" placeholder="Ex.: Insumos, Combustível" />
+                  <input class="input" id="c-cat" type="text" list="c-cat-lista" placeholder="Ex.: Insumos, Combustível" />
+                <datalist id="c-cat-lista"><option value="Doação"></option><option value="Patrocínio"></option><option value="Vendas"></option><option value="Insumos"></option><option value="Combustível"></option></datalist>
                 </div>
               </div>
+              <div class="actions-row" style="margin:0 0 10px">
+                <button class="btn small soft" type="button" data-cat-rapida="Doação">Doação</button>
+                <button class="btn small soft" type="button" data-cat-rapida="Patrocínio">Patrocínio</button>
+              </div>
+              <p class="hint">Doação e patrocínio em dinheiro mexem só no financeiro, sem tocar no estoque. Para doar pacotes, use Estoque, movimentação “Doação / brinde”. Venda anterior, que já saiu do estoque, lança na aba Vendas, ligada ao cliente.</p>
               <div class="row2">
                 <label class="checkline"><input type="checkbox" id="c-cartao" /> Cartão</label>
                 <label class="checkline"><input type="checkbox" id="c-avista" /> À vista</label>
@@ -777,6 +821,7 @@
               <button class="btn block" type="submit" id="btn-pagamento">Registrar pagamento da mensalidade</button>
               <p class="hint" id="pg-hint">Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento.</p>
             </form>
+            <div id="admin-pagamentos-historico"></div>
             <hr class="divider" />
             <div id="admin-bloqueio"></div>
             <hr class="divider" />
@@ -829,6 +874,7 @@
 
     <div id="toast" class="toast" role="status"></div>
     <div id="modal-root"></div>
+    <div id="lembrete-root"></div>
 
     <script>
     (function(){
@@ -888,7 +934,12 @@
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
         graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
         salvandoVenda: false,
-        fluxoTudo: false       // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
+        custoGraficoAberto: false, // grafico de evolucao do custo medio recolhido por padrao
+        movCustoEditado: false,    // ele alterou o custo da entrada nesta tela
+        movCustoProdutoId: "",     // produto para o qual o custo da entrada foi preenchido
+        fluxoTudo: false,      // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
+        lembreteMensalidadeAberto: false,
+        lembreteMensalidadeAgendado: false
       };
 
       var PRODUTOS_INICIAIS = ["Cabeça de Tilápia", "Guelra de Tilápia", "Piramboia"];
@@ -904,6 +955,67 @@
       function isoDe(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
       function fmtData(iso){ if(!iso) return "—"; var p = String(iso).split("-"); if(p.length !== 3) return esc(iso); return p[2] + "/" + p[1] + "/" + p[0]; }
       function somarDias(iso, dias){ var p = String(iso).split("-"); var d = new Date(+p[0], +p[1]-1, +p[2]); d.setDate(d.getDate() + dias); return isoDe(d); }
+      /* Data de hoje em America/Sao_Paulo, independente do fuso do aparelho.
+         Offline, o lembrete usa a ultima data conhecida gravada neste aparelho,
+         sem travar o app; sem registro anterior, usa a data atual de Sao Paulo. */
+      function dataSaoPauloISO(agora){
+        try {
+          var partes = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(agora || new Date());
+          var v = {};
+          partes.forEach(function(x){ v[x.type] = x.value; });
+          if (v.year && v.month && v.day) return v.year + "-" + v.month + "-" + v.day;
+        } catch(e) {}
+        return isoDe(agora || new Date());
+      }
+      function hojeLembreteISO(){
+        var hoje = dataSaoPauloISO();
+        try {
+          if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            var conhecida = localStorage.getItem("pirararaUltimaDataConhecida");
+            if (/^\d{4}-\d{2}-\d{2}$/.test(conhecida || "")) return conhecida;
+          } else {
+            localStorage.setItem("pirararaUltimaDataConhecida", hoje);
+          }
+        } catch(e) {}
+        return hoje;
+      }
+      function diferencaDiasISO(deISO, ateISO){
+        function ms(iso){ var p = String(iso || "").split("-"); return Date.UTC(+p[0], +p[1]-1, +p[2]); }
+        return Math.round((ms(ateISO) - ms(deISO)) / 86400000);
+      }
+      function ultimoDiaDoMes(ano, mes){ return new Date(Date.UTC(ano, mes, 0)).getUTCDate(); }
+      function somarUmMesMesmoDia(iso, diaPreferido){
+        var p = String(iso || "").split("-");
+        if (p.length !== 3) return "";
+        var ano = +p[0], mes = +p[1] + 1;
+        if (mes > 12) { mes = 1; ano++; }
+        var dia = Math.min(Number(diaPreferido) || +p[2], ultimoDiaDoMes(ano, mes));
+        return ano + "-" + pad(mes) + "-" + pad(dia);
+      }
+      /* Estado do lembrete a partir da configuracao real lida do servidor.
+         Sem mensalidade definida, sem vencimento ou com acesso bloqueado,
+         nao ha popup: a tela de bloqueado e a aba Acesso ja avisam. */
+      function estadoLembreteMensalidade(config, hoje){
+        if (!config || config.bloqueado === true || config.mensalidadeDefinida !== true) return null;
+        var m = config.mensalidade || {};
+        var valor = Number(m.valor) || 0;
+        var vencimento = config.proximoVencimento || "";
+        if (!(valor > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) return null;
+        var faltam = diferencaDiasISO(hoje, vencimento);
+        var tipo = faltam < 0 ? "vencido" : (faltam === 0 ? "hoje" : (faltam <= 3 ? "antes" : null));
+        if (!tipo) return null;
+        return { tipo:tipo, valor:valor, vencimento:vencimento, dia:Number(vencimento.slice(8,10)), faltam:faltam };
+      }
+      /* Um pagamento quita um ciclo: o proximo vencimento e o mesmo dia do
+         mes seguinte ao vencimento pago, pague adiantado ou atrasado. */
+      function proximoVencimentoAposPagamento(config, dataPagamento){
+        var m = (config && config.mensalidade) || {};
+        var dia = Number(m.diaVencimento) || 10;
+        if (config && /^\d{4}-\d{2}-\d{2}$/.test(config.proximoVencimento || "")) {
+          return somarUmMesMesmoDia(config.proximoVencimento, dia);
+        }
+        return proximoVencimentoAPartir(dataPagamento, dia);
+      }
       function mesKey(iso){ return String(iso || "").slice(0,7); }
       function mesAtual(){ return hojeISO().slice(0,7); }
       function nomeMes(key){ var nomes = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"]; var p = key.split("-"); return nomes[+p[1]-1] + "/" + p[0]; }
@@ -982,6 +1094,7 @@
         }
         mostrarTela("app");
         renderTudo();
+        agendarLembreteMensalidade();
       }
 
       function preencherBloqueado(){
@@ -1159,7 +1272,7 @@
           S.user = user || null;
           S.admin = false;
           if (user) { S.saiuSemPermissao = false; iniciarListeners(); }
-          else { limparListeners(); S.listenerGen++; S.configLoaded = false; S.configErro = false; S.pinFormForcado = false; S.config = null; decidirTela(); }
+          else { limparListeners(); S.listenerGen++; S.configLoaded = false; S.configErro = false; S.pinFormForcado = false; S.config = null; S.lembreteMensalidadeAberto = false; if ($("lembrete-root")) $("lembrete-root").innerHTML = ""; decidirTela(); }
         });
       } else {
         decidirTela();
@@ -1202,7 +1315,83 @@
       }
 
       /* ================= Navegação ================= */
+      /* Formulário de lançamento novo não fica armado ao trocar de aba:
+         sair da tela limpa tipo/cliente/produto/categoria herdados, para
+         voltar e lançar sem perceber no cliente ou tipo antigo. Nada aqui
+         grava nem apaga registro salvo: só limpa campo ainda não enviado.
+         Edição de pedido/produto/cliente já aberta é preservada, porque a
+         tela identifica claramente que é edição ("Editar...", botão de
+         salvar alterações e cancelar edição); fechar perderia o trabalho
+         sem ganho de segurança. A conferência de entrega é modal: a barra
+         de abas fica atrás dela, e ela também é preservada identificada. */
+      function limparFormMovimentacao(){
+        if (!$("form-mov")) return;
+        $("form-mov").reset();
+        $("mov-tipo").value = "entrada";
+        $("mov-produto").value = "";
+        $("mov-de").value = "";
+        $("mov-para").value = "empresa";
+        $("mov-qtd").value = "";
+        $("mov-obs").value = "";
+        $("mov-custo").value = "";
+        S.movCustoEditado = false; S.movCustoProdutoId = "";
+        ajustarCamposMov();
+        // Produto sem seleção: custo continua vazio até ele escolher.
+        $("mov-custo").value = "";
+      }
+      function limparFormVenda(){
+        if (!$("form-venda")) return;
+        S.carrinhoVenda = [];
+        $("form-venda").reset();
+        $("v-cliente").value = "";
+        $("v-produto").value = "";
+        $("v-qtd").value = ""; $("v-preco").value = "";
+        $("v-forma").value = "prazo";
+        $("wrap-v-venc").classList.remove("hidden");
+        $("v-venc").value = somarDias(hojeISO(), 7);
+        atualizarLocalVenda();
+        renderCarrinho();
+      }
+      function limparFormVendaAnterior(){
+        if (!$("form-venda-anterior")) return;
+        $("form-venda-anterior").reset();
+        $("va-cliente").value = "";
+        $("va-valor").value = ""; $("va-desc").value = "";
+        $("va-forma").value = "prazo";
+        $("wrap-va-venc").classList.remove("hidden");
+        $("va-venc").value = somarDias(hojeISO(), 7);
+        $("form-venda-anterior").classList.add("hidden");
+        $("btn-venda-anterior").textContent = "› Venda anterior, já saiu do estoque";
+        $("btn-venda-anterior").setAttribute("aria-expanded", "false");
+      }
+      function limparFormConta(){
+        if (!$("form-conta")) return;
+        $("form-conta").reset();
+        $("c-tipo").value = "receber";
+        $("c-valor").value = ""; $("c-desc").value = ""; $("c-cat").value = "";
+        $("c-cartao").checked = false; $("c-avista").checked = false;
+        $("c-venc").value = hojeISO();
+        atualizarFormaConta();
+      }
+      function limparFormulariosAoSairDaAba(tabAnterior){
+        if (tabAnterior === "estoque") {
+          limparFormMovimentacao();
+          // Cadastro de produto novo também volta limpo; edição aberta fica.
+          if ($("form-prod") && !$("p-id").value) $("form-prod").reset();
+        } else if (tabAnterior === "vendas") {
+          limparFormVenda();
+          limparFormVendaAnterior();
+        } else if (tabAnterior === "pedidos") {
+          // Pedido novo não salvo fecha e limpa; edição identificada fica.
+          if (!$("pd-id").value) limparFormPedido();
+        } else if (tabAnterior === "financeiro") {
+          limparFormConta();
+        } else if (tabAnterior === "clientes") {
+          if ($("form-cliente") && !$("cl-id").value) $("form-cliente").reset();
+        }
+      }
       function irPara(tab){
+        if (S.tab && S.tab !== tab) limparFormulariosAoSairDaAba(S.tab);
         S.tab = tab;
         document.querySelectorAll(".tabbar button").forEach(function(b){
           var ativa = b.dataset.tab === tab;
@@ -1213,10 +1402,68 @@
           $("pane-" + t).classList.toggle("hidden", t !== tab);
         });
         window.scrollTo(0, 0);
+        if (tab === "painel") agendarLembreteMensalidade();
       }
       document.querySelectorAll(".tabbar button").forEach(function(b){
         b.addEventListener("click", function(){ irPara(b.dataset.tab); });
       });
+
+      /* Lembrete gentil da mensalidade para o dono, no maximo um por dia
+         neste aparelho e so em momento seguro: Painel aberto, nenhum modal,
+         nenhum salvamento em andamento e nenhum campo em edicao. Se ele
+         abrir o app e for direto lancar algo, o aviso espera a volta ao
+         Painel. Fechar so remove o popup, sem recarregar nem limpar nada.
+         Administrador nao recebe o popup; pagamento registrado no servidor
+         avanca o vencimento e o aviso some em qualquer aparelho. */
+      function lembreteJaMostradoHoje(estado, hoje){
+        try {
+          var bruto = localStorage.getItem("pirararaLembreteMensalidade");
+          if (!bruto) return false;
+          var registro = JSON.parse(bruto);
+          return registro && registro.data === hoje && registro.vencimento === estado.vencimento;
+        } catch(e) { return false; }
+      }
+      function marcarLembreteMostradoHoje(estado, hoje){
+        try { localStorage.setItem("pirararaLembreteMensalidade", JSON.stringify({ data:hoje, vencimento:estado.vencimento })); } catch(e) {}
+      }
+      function momentoSeguroLembrete(){
+        if (!S.user || !S.configLoaded || S.admin || papelUsuario() !== "dono") return false;
+        if ($("app").classList.contains("hidden") || S.tab !== "painel") return false;
+        if (S.lembreteMensalidadeAberto || $("modal-root").innerHTML.trim()) return false;
+        if (S.salvandoVenda || S.salvandoVendaAnterior || S.salvandoPedido || S.salvandoEntrega) return false;
+        var ativo = document.activeElement;
+        if (ativo && /^(INPUT|SELECT|TEXTAREA)$/.test(ativo.tagName || "")) return false;
+        return true;
+      }
+      function agendarLembreteMensalidade(){
+        if (S.lembreteMensalidadeAgendado || S.lembreteMensalidadeAberto) return;
+        S.lembreteMensalidadeAgendado = true;
+        setTimeout(function(){
+          S.lembreteMensalidadeAgendado = false;
+          mostrarLembreteMensalidadeSeDevido();
+        }, 700);
+      }
+      function mostrarLembreteMensalidadeSeDevido(){
+        if (!momentoSeguroLembrete()) return;
+        var hoje = hojeLembreteISO();
+        var estado = estadoLembreteMensalidade(S.config, hoje);
+        if (!estado || lembreteJaMostradoHoje(estado, hoje)) return;
+        marcarLembreteMostradoHoje(estado, hoje);
+        S.lembreteMensalidadeAberto = true;
+        var texto = estado.tipo === "antes"
+          ? "Lembrete: a mensalidade do sistema vence dia " + estado.dia + ". Valor " + fmtBRL(estado.valor) + "."
+          : estado.tipo === "hoje"
+            ? "A mensalidade do sistema vence hoje, dia " + estado.dia + ". Valor " + fmtBRL(estado.valor) + "."
+            : "A mensalidade venceu dia " + estado.dia + ". Assim que pagar, o aviso some.";
+        var root = $("lembrete-root");
+        root.innerHTML = '<div class="modal-veil"><div class="modal" role="dialog" aria-modal="true" aria-label="Lembrete da mensalidade">' +
+          '<h3>Lembrete da mensalidade</h3><p>' + esc(texto) + '</p>' +
+          '<div class="actions-row"><button class="btn" id="lembrete-entendi" type="button">Entendi</button>' +
+          '<button class="btn ghost" id="lembrete-amanha" type="button">Lembrar amanhã</button></div></div></div>';
+        function fechar(){ root.innerHTML = ""; S.lembreteMensalidadeAberto = false; }
+        $("lembrete-entendi").onclick = fechar;
+        $("lembrete-amanha").onclick = fechar;
+      }
 
       function renderTudo(){
         if (!S.user || $("app").classList.contains("hidden")) { atualizarAcesso(); return; }
@@ -1337,6 +1584,34 @@
         }
         return dados;
       }
+      /* Categorias rápidas da Nova conta: doação e patrocínio em dinheiro
+         são despesa só do financeiro; venda anterior é receita só do
+         financeiro. Nenhuma delas toca no estoque. */
+      function categoriaRapida(nome){
+        if (nome === "Doação" || nome === "Patrocínio") return { categoria:nome, tipo:"pagar" };
+        return { categoria:nome || "", tipo:"" };
+      }
+      /* Venda anterior ao sistema: o produto já saiu do estoque antes do
+         aplicativo, então nasce só a conta a receber ligada ao cliente.
+         Sem venda na coleção de vendas, sem movimentação e sem baixa:
+         não entra em produtos mais vendidos, margem nem saída por dia.
+         Entra no a receber do cliente e no fluxo de caixa ao receber. */
+      function montarContaVendaAnterior(base, hoje){
+        var vista = base.forma === "vista";
+        return {
+          tipo: "receber",
+          descricao: base.descricao || ("Venda anterior · " + (base.clienteNome || "cliente")),
+          categoria: "Venda anterior",
+          valor: base.valor,
+          vencimento: vista ? hoje : (base.vencimento || hoje),
+          status: vista ? "pago" : "pendente",
+          dataPagamento: vista ? hoje : "",
+          clienteId: base.clienteId || "",
+          clienteNome: base.clienteNome || "",
+          origem: "venda-anterior",
+          formaPagamento: vista ? "a-vista" : ""
+        };
+      }
       /* Só despesas (a pagar) em aberto marcadas como cartão. Conta antiga,
          sem marcação, nunca entra aqui. */
       function contasCartaoAbertas(contas){
@@ -1352,9 +1627,88 @@
       function itensDaVenda(v){
         if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
         // Venda antiga, de um item só, já lançada antes da venda com vários itens.
-        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit }];
+        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit, custoUnit:(v||{}).custoUnit }];
       }
 
+
+      /* CUSTO-INICIO */
+      /* Custo correto sem trabalho extra: a venda guarda sozinha o custo
+         vigente de cada item; a entrada mistura o custo informado com o
+         estoque total existente e vira custo medio ponderado. Venda antiga,
+         sem custo guardado, segue na estimativa pelo custo atual, avisada. */
+      function arredondarCusto(x){
+        var n = Number(x) || 0;
+        return Math.round(n * 10000) / 10000;
+      }
+      function custoMedioAposEntrada(qtdAtual, custoAtual, qtdEntrada, custoEntrada){
+        var qa = Math.max(0, Number(qtdAtual) || 0);
+        var ca = Math.max(0, Number(custoAtual) || 0);
+        var qe = Math.max(0, Number(qtdEntrada) || 0);
+        var ce = Math.max(0, Number(custoEntrada) || 0);
+        if (qe <= 0) return arredondarCusto(ca);
+        if (qa <= 0) return arredondarCusto(ce);
+        return arredondarCusto((qa * ca + qe * ce) / (qa + qe));
+      }
+      function itensComCustoGuardado(itens, produtos){
+        var mapa = {};
+        (produtos || []).forEach(function(p){ mapa[p.id] = Number(p.custo) || 0; });
+        return (itens || []).map(function(i){
+          var copia = {};
+          Object.keys(i || {}).forEach(function(k){ copia[k] = i[k]; });
+          var custo = i && i.produtoId != null ? mapa[i.produtoId] : undefined;
+          copia.custoUnit = custo > 0 ? arredondarCusto(custo) : null;
+          return copia;
+        });
+      }
+      function custoDoItemVenda(item, custoAtual){
+        var guardado = item ? Number(item.custoUnit) : NaN;
+        if (guardado > 0) return { custo:guardado, fonte:"guardado" };
+        var atual = Number(custoAtual) || 0;
+        if (atual > 0) return { custo:atual, fonte:"estimativa" };
+        return { custo:0, fonte:"" };
+      }
+      function evolucaoCustoMedio(movs, produtos, hoje){
+        var mesAtual = String(hoje || "").slice(0, 7);
+        var mapa = {};
+        function garantir(id, nome){
+          if (!mapa[id]) mapa[id] = { produtoId:id, nome:nome || "Produto removido", pontosMapa:{}, temHistorico:false };
+          if (nome) mapa[id].nome = nome;
+          return mapa[id];
+        }
+        function tempoMov(m){
+          var t = m && m.criadoEm;
+          if (t && typeof t.seconds === "number") return t.seconds;
+          if (t && typeof t.toMillis === "function") return t.toMillis() / 1000;
+          return 0;
+        }
+        (movs || []).filter(function(m){
+          return m && m.tipo === "entrada" && Number(m.custoMedioResultante) > 0 &&
+            /^\d{4}-\d{2}/.test(String(m.data || ""));
+        }).slice().sort(function(a,b){
+          var da = String(a.data || ""), db = String(b.data || "");
+          if (da !== db) return da < db ? -1 : 1;
+          return tempoMov(a) - tempoMov(b);
+        }).forEach(function(m){
+          var serie = garantir(m.produtoId || m.produtoNome || "sem-produto", m.produtoNome);
+          serie.pontosMapa[String(m.data).slice(0,7)] = arredondarCusto(m.custoMedioResultante);
+          serie.temHistorico = true;
+        });
+        (produtos || []).forEach(function(p){
+          if (Number(p.custo) > 0 && /^\d{4}-\d{2}$/.test(mesAtual)) {
+            garantir(p.id, p.nome).pontosMapa[mesAtual] = arredondarCusto(p.custo);
+          }
+        });
+        return Object.keys(mapa).map(function(k){
+          var serie = mapa[k];
+          serie.pontos = Object.keys(serie.pontosMapa).sort().map(function(mk){
+            return { mes:mk, custo:serie.pontosMapa[mk], atual:mk === mesAtual };
+          }).slice(-6);
+          delete serie.pontosMapa;
+          return serie;
+        }).filter(function(serie){ return serie.pontos.length; })
+          .sort(function(a,b){ return a.nome < b.nome ? -1 : (a.nome > b.nome ? 1 : 0); });
+      }
+      /* CUSTO-FIM */
 
       /* GRAFICOS-SAIDAS-INICIO */
       var CORES_GRAFICO = ["#0b5b45", "#cf4a1c", "#e0a100", "#2563eb", "#7c3aed", "#0e7490", "#be185d", "#65a30d"];
@@ -1431,8 +1785,10 @@
          - devolução pesqueiro -> empresa
          - estorno de venda voltando para a empresa
          Venda consignada no pesqueiro (deId != empresa) não entra, para não
-         contar duas vezes o que já saiu na transferência. Perda, ajuste e
-         entrada também não são saída para pesqueiro e ficam de fora. */
+         contar duas vezes o que já saiu na transferência. Doação/brinde
+         saindo da empresa conta identificada como doação; doação de
+         estoque consignado não conta de novo. Perda, ajuste e entrada
+         também não são saída para pesqueiro e ficam de fora. */
       function saidasEmpresaPorDia(movs){
         var dias = {};
         (movs || []).forEach(function(m){
@@ -1441,6 +1797,8 @@
           var sinal = 0, destino = "", rotulo = "";
           if (m.tipo === "transferencia" && m.deId === "empresa" && m.paraId && m.paraId !== "empresa") {
             sinal = 1; destino = m.paraNome || "Pesqueiro"; rotulo = "transferência";
+          } else if (m.tipo === "doacao" && m.deId === "empresa") {
+            sinal = 1; destino = m.obs || "Doação / brinde"; rotulo = "doação/brinde";
           } else if (m.tipo === "venda" && m.deId === "empresa") {
             sinal = 1; rotulo = "venda direta da empresa";
             destino = /^Venda para /.test(m.obs || "") ? String(m.obs).slice(11) : "Venda direta";
@@ -1559,15 +1917,39 @@
         var custoPorProduto = {};
         produtos.forEach(function(p){ custoPorProduto[p.id] = Number(p.custo) || 0; });
         var pacotes = 0, custoEstimado = 0, semCusto = 0;
+        var custoGuardadoTotal = 0, custoEstimativaTotal = 0;
+        var pacotesCustoGuardado = 0, pacotesEstimativa = 0;
+        var margemMapa = {};
         vendasMes.forEach(function(v){
           itensDaVenda(v).forEach(function(i){
             var qtd = Number(i.qtd) || 0;
+            if (qtd <= 0) return;
             pacotes += qtd;
-            var custo = i.produtoId != null ? custoPorProduto[i.produtoId] : undefined;
-            if (custo > 0) custoEstimado += qtd * custo;
-            else if (qtd > 0) semCusto += qtd;
+            var valorItem = i.subtotal != null ? Number(i.subtotal) || 0 : qtd * (Number(i.precoUnit) || 0);
+            var chave = i.produtoId || i.produtoNome || "sem-produto";
+            if (!margemMapa[chave]) margemMapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0, custo:0, custoGuardado:0, custoEstimativa:0, pacotesCustoGuardado:0, pacotesEstimativa:0, semCusto:0 };
+            var mp = margemMapa[chave];
+            mp.qtd += qtd; mp.valor += valorItem;
+            var custoItem = custoDoItemVenda(i, i.produtoId != null ? custoPorProduto[i.produtoId] : undefined);
+            if (custoItem.custo > 0) {
+              custoEstimado += qtd * custoItem.custo;
+              mp.custo += qtd * custoItem.custo;
+              if (custoItem.fonte === "guardado") {
+                custoGuardadoTotal += qtd * custoItem.custo; pacotesCustoGuardado += qtd;
+                mp.custoGuardado += qtd * custoItem.custo; mp.pacotesCustoGuardado += qtd;
+              } else {
+                custoEstimativaTotal += qtd * custoItem.custo; pacotesEstimativa += qtd;
+                mp.custoEstimativa += qtd * custoItem.custo; mp.pacotesEstimativa += qtd;
+              }
+            } else { semCusto += qtd; mp.semCusto += qtd; }
           });
         });
+        var margemProdutos = Object.keys(margemMapa).map(function(k){
+          var mp = margemMapa[k];
+          mp.margem = mp.semCusto ? null : mp.valor - mp.custo;
+          mp.pct = (mp.margem == null || !(mp.valor > 0)) ? null : mp.margem / mp.valor * 100;
+          return mp;
+        }).sort(function(a,b){ return b.valor - a.valor; });
         var totalVendas = vendasMes.reduce(function(s,v){ return s + (Number(v.total) || 0); }, 0);
         return {
           mk: mk,
@@ -1582,7 +1964,11 @@
           receitasCategoria: agruparPorCategoria(recPagas),
           vendas: vendasMes.length, totalVendas: totalVendas, pacotes: pacotes,
           custoEstimado: custoEstimado, semCusto: semCusto,
-          margemEstimada: semCusto ? null : totalVendas - custoEstimado
+          custoGuardadoTotal: custoGuardadoTotal, custoEstimativaTotal: custoEstimativaTotal,
+          pacotesCustoGuardado: pacotesCustoGuardado, pacotesEstimativa: pacotesEstimativa,
+          margemEstimada: semCusto ? null : totalVendas - custoEstimado,
+          pctMargem: (semCusto || !(totalVendas > 0)) ? null : (totalVendas - custoEstimado) / totalVendas * 100,
+          margemProdutos: margemProdutos
         };
       }
       /* FLUXO-MES-FIM */
@@ -1602,6 +1988,33 @@
           return '<div>' + conteudo + '</div>';
         }).join("");
       }
+      function graficoCustoMedioHtml(){
+        var series = evolucaoCustoMedio(S.movs, S.produtos, hojeISO());
+        var botao = '<button class="btn soft block" type="button" data-toggle-custo-grafico="1" aria-expanded="' +
+          (S.custoGraficoAberto ? "true" : "false") + '">' +
+          (S.custoGraficoAberto ? "⌄" : "›") + ' Evolução do custo médio por produto</button>';
+        if (!S.custoGraficoAberto) return botao;
+        if (!series.length) {
+          return botao + '<p class="empty">Ainda não há custo médio para mostrar. Cadastre o custo do produto ou lance uma entrada de estoque informando o custo; o gráfico começa daí, sem ponto antigo inventado.</p>';
+        }
+        var temHistorico = series.some(function(x){ return x.temHistorico; });
+        var corpo = series.map(function(serie, idx){
+          var max = Math.max.apply(null, serie.pontos.map(function(pt){ return pt.custo; }).concat([0.01]));
+          var colunas = serie.pontos.map(function(pt){
+            var altura = Math.max(4, Math.round(pt.custo / max * 72));
+            return '<div class="col-item"><div class="col-val">' + esc(fmtBRL(pt.custo)) + '</div>' +
+              '<div class="col-bar" style="height:' + altura + 'px;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div>' +
+              '<div class="col-lab">' + esc(nomeMes(pt.mes).split("/")[0].slice(0,3)) + '<br>' + esc(pt.mes.split("-")[0]) +
+              (pt.atual ? '<br>hoje' : '') + '</div></div>';
+          }).join("");
+          return '<div style="margin-top:14px"><div class="t" style="font-weight:700">' + esc(serie.nome) + '</div>' +
+            '<div class="col-chart" style="height:128px">' + colunas + '</div></div>';
+        }).join("");
+        return botao + corpo + '<p class="hint">' + (temHistorico
+          ? 'Cada ponto é o custo médio resultante das entradas daquele mês; o ponto de hoje é o custo médio atual cadastrado. Antes da primeira entrada com custo informado não há ponto, para não inventar histórico.'
+          : 'Ainda não há histórico de entradas com custo informado: por enquanto só aparece o custo médio atual de hoje, sem ponto antigo inventado. A evolução começa na próxima entrada.') + '</p>';
+      }
+
       function renderGraficos(){
         var box = $("dash-graficos");
         if (!box) return;
@@ -1661,6 +2074,8 @@
             barrasHorizontaisHtml(clientes, fmtBRL) + '</div>' +
           '<div class="chart-box"><h4>Estoque por local</h4><p class="hint">Pacotes guardados agora na empresa e em cada pesqueiro.</p>' +
             barrasHorizontaisHtml(estoqueLocais, function(v){ return v + " pacotes"; }) + '</div>' +
+          '<div class="chart-box"><h4>Custo médio</h4><p class="hint">Como o custo de cada produto vem mudando, sem preencher nada a mais.</p>' +
+            graficoCustoMedioHtml() + '</div>' +
           '</div>';
       }
       function abrirVendasClienteGrafico(idx){
@@ -1921,10 +2336,14 @@
       }
 
       /* ================= Estoque ================= */
-      function preencherSelect(sel, opcoes, valorAtual){
+      function preencherSelect(sel, opcoes, valorAtual, placeholder){
         var atual = valorAtual != null ? valorAtual : sel.value;
-        sel.innerHTML = opcoes.map(function(o){ return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join("");
-        if (atual && opcoes.some(function(o){ return o.value === atual; })) sel.value = atual;
+        // Placeholder sem valor: o formulario abre sem cliente/produto/local
+        // escolhido, para nao lancar no primeiro da lista por distracao.
+        // A escolha ja feita pelo usuario e preservada nas atualizacoes da tela.
+        sel.innerHTML = (placeholder ? '<option value="">' + esc(placeholder) + '</option>' : "") +
+          opcoes.map(function(o){ return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join("");
+        sel.value = (atual && opcoes.some(function(o){ return o.value === atual; })) ? atual : "";
       }
       function opcoesProdutos(){ return S.produtos.filter(function(p){ return p.ativo !== false; }).map(function(p){ return { value:p.id, label:p.nome }; }); }
       function opcoesLocais(){ return locais().map(function(l){ return { value:l.id, label:l.nome }; }); }
@@ -1970,28 +2389,32 @@
             (l.id !== "empresa" && clienteTemFreezer(l.id) ? '<span class="badge soft fz">freezer da empresa</span>' : '<span class="mini fz">' + totalLocal + ' pacotes</span>') + '</div>';
           itens.forEach(function(i){
             var baixo = (Number(i.p.estoqueMinimo) || 0) > 0 && qtdTotalProduto(i.p.id) <= (Number(i.p.estoqueMinimo) || 0);
-            html += '<div class="item"><div class="grow"><div class="t">' + esc(i.p.nome) + '</div><div class="s">Venda ' + fmtBRL(i.p.preco) + ' · custo ' + fmtBRL(i.p.custo) + (baixo ? ' · <span class="badge warn">estoque baixo</span>' : '') + '</div></div><div class="qtd">' + i.q + '</div></div>';
+            html += '<div class="item"><div class="grow"><div class="t">' + esc(i.p.nome) + '</div><div class="s">Venda ' + fmtBRL(i.p.preco) + ' · custo médio ' + fmtBRL(i.p.custo) + (baixo ? ' · <span class="badge warn">estoque baixo</span>' : '') + '</div></div><div class="qtd">' + i.q + '</div></div>';
           });
           html += '</div>';
         });
         $("estoque-locais").innerHTML = html || '<div class="card"><p class="empty">Cadastre produtos e clientes para ver o estoque.</p></div>';
         renderSaidasDia();
 
-        preencherSelect($("mov-produto"), opcoesProdutos());
-        preencherSelect($("mov-de"), opcoesLocais());
-        preencherSelect($("mov-para"), opcoesLocais());
+        preencherSelect($("mov-produto"), opcoesProdutos(), null, "Selecione o produto");
+        preencherSelect($("mov-de"), opcoesLocais(), null, "Selecione a origem");
+        preencherSelect($("mov-para"), opcoesLocais(), null, "Selecione o destino");
         ajustarCamposMov();
 
         if (S.movs.length) {
           $("mov-lista").innerHTML = listaPorMes("movs", S.movs, function(m){ return m.data; }, function(m){
-            var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
+            var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", doacao:"Doação / brinde", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
             var rota = "";
             if (m.tipo === "entrada") rota = "→ " + esc(m.paraNome || "");
-            else if (m.tipo === "perda") rota = "em " + esc(m.deNome || "");
+            else if (m.tipo === "perda" || m.tipo === "doacao") rota = "saiu de " + esc(m.deNome || "");
             else if (m.tipo === "ajuste") rota = "em " + esc(m.paraNome || "") + " · novo total";
             else rota = esc(m.deNome || "") + " → " + esc(m.paraNome || "");
+            var detalheCusto = (m.tipo === "entrada" && Number(m.custoUnitEntrada) > 0)
+              ? ' · custo da entrada ' + fmtBRL(m.custoUnitEntrada) +
+                (Number(m.custoMedioResultante) > 0 ? ' · custo médio virou ' + fmtBRL(m.custoMedioResultante) : '')
+              : '';
             return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
-              '<div class="s">' + rota + ' · ' + fmtData(m.data) + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
+              '<div class="s">' + rota + ' · ' + fmtData(m.data) + detalheCusto + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
               '<div class="val">' + m.qtd + ' <small>pacotes</small></div></div>';
           }, function(g){
             var pacotes = g.reduce(function(s,m){ return s + (Number(m.qtd) || 0); }, 0);
@@ -2004,7 +2427,7 @@
         if (S.produtos.length) {
           $("prod-lista").innerHTML = S.produtos.map(function(p){
             return '<div class="item"><div class="grow"><div class="t">' + esc(p.nome) + (p.ativo === false ? ' <span class="badge gray">inativo</span>' : '') + '</div>' +
-              '<div class="s">Venda ' + fmtBRL(p.preco) + ' · custo ' + fmtBRL(p.custo) + ' · mínimo ' + (p.estoqueMinimo || 0) + ' · total em estoque: ' + qtdTotalProduto(p.id) + '</div></div>' +
+              '<div class="s">Venda ' + fmtBRL(p.preco) + ' · custo médio ' + fmtBRL(p.custo) + ' · mínimo ' + (p.estoqueMinimo || 0) + ' · total em estoque: ' + qtdTotalProduto(p.id) + '</div></div>' +
               '<div><button class="btn small soft" type="button" data-editar-produto="' + p.id + '">Editar</button></div></div>';
           }).join("");
         } else {
@@ -2013,15 +2436,38 @@
       }
       function clienteTemFreezer(id){ var c = S.clientes.find(function(x){ return x.id === id; }); return !!(c && c.freezer); }
 
+      function preencherCustoEntrada(forcar){
+        var pid = $("mov-produto").value;
+        var prod = S.produtos.find(function(x){ return x.id === pid; });
+        if (!prod) { $("mov-custo").value = ""; return; }
+        if (S.movCustoProdutoId !== pid) { S.movCustoProdutoId = pid; S.movCustoEditado = false; }
+        if (forcar || !S.movCustoEditado) {
+          if (document.activeElement !== $("mov-custo") || forcar) {
+            $("mov-custo").value = Number(prod.custo) > 0 ? String(prod.custo) : "";
+          }
+        }
+      }
       function ajustarCamposMov(){
         var tipo = $("mov-tipo").value;
         $("wrap-mov-de").classList.toggle("hidden", tipo === "entrada" || tipo === "ajuste");
-        $("wrap-mov-para").classList.toggle("hidden", tipo === "perda");
+        $("wrap-mov-para").classList.toggle("hidden", tipo === "perda" || tipo === "doacao");
+        $("wrap-mov-custo").classList.toggle("hidden", tipo !== "entrada");
+        if (tipo === "entrada") preencherCustoEntrada(false);
+        $("mov-obs-label").textContent = tipo === "doacao" ? "Destino / observação (ex.: amostra para pescador)" : "Observação (opcional)";
+        $("mov-obs").placeholder = tipo === "doacao" ? "Ex.: amostra para pescador, propaganda" : "Ex.: entrega de sexta-feira";
         $("mov-qtd-label").textContent = tipo === "ajuste" ? "Nova quantidade total no local (pacotes)" : "Quantidade (pacotes)";
+        // Lado natural ja vem claro (empresa); o outro lado ele escolhe,
+        // para nao lancar no pesqueiro errado nem criar escolha desnecessaria.
+        if (tipo === "entrada" && !$("mov-para").value) { $("mov-para").value = "empresa"; }
+        if (tipo === "transferencia" && !$("mov-de").value) { $("mov-de").value = "empresa"; }
         if (tipo === "devolucao") { $("mov-para").value = "empresa"; }
-        if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
       }
       $("mov-tipo").addEventListener("change", ajustarCamposMov);
+      $("mov-produto").addEventListener("change", function(){
+        S.movCustoEditado = false; S.movCustoProdutoId = "";
+        if ($("mov-tipo").value === "entrada") preencherCustoEntrada(true);
+      });
+      $("mov-custo").addEventListener("input", function(){ S.movCustoEditado = true; });
 
 
       /* ================= Pedidos ================= */
@@ -2080,8 +2526,8 @@
             : "+ Novo pedido";
           btnNovo.setAttribute("aria-expanded", S.formPedidoAberto ? "true" : "false");
         }
-        preencherSelect($("pd-cliente"), opcoesClientesPedido());
-        preencherSelect($("pd-produto"), opcoesProdutosPedido());
+        preencherSelect($("pd-cliente"), opcoesClientesPedido(), null, "Selecione o cliente");
+        preencherSelect($("pd-produto"), opcoesProdutosPedido(), null, "Selecione o produto");
         if (!$("pd-entrega").value) $("pd-entrega").value = hojeISO();
         atualizarPrecoPedido(false);
         renderCarrinhoPedido();
@@ -2166,7 +2612,8 @@
       }
       function atualizarPrecoPedido(forcar){
         var prod = S.produtos.find(function(x){ return x.id === $("pd-produto").value; });
-        if (prod && (forcar || !$("pd-preco").value)) $("pd-preco").value = prod.preco ? String(prod.preco) : "";
+        if (!prod) $("pd-preco").value = "";
+        else if (forcar || !$("pd-preco").value) $("pd-preco").value = prod.preco ? String(prod.preco) : "";
         atualizarTotalPedido();
       }
       function atualizarTotalPedido(){
@@ -2191,13 +2638,14 @@
         var pid = $("pd-produto").value;
         var qtd = parseInt($("pd-qtd").value, 10);
         var preco = numSimples($("pd-preco").value);
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto antes de adicionar o item." : "Cadastre um produto primeiro, na aba Estoque."); return; }
         if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
         if (preco < 0) { toast("Informe um preço válido para o item."); return; }
         var existente = S.carrinhoPedido.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
         if (existente) existente.qtd += qtd;
         else S.carrinhoPedido.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
         $("pd-qtd").value = "";
+        $("pd-produto").value = ""; $("pd-preco").value = "";
         renderCarrinhoPedido();
         toast("Item adicionado ao pedido. Adicione outro ou toque em Salvar pedido.");
       }
@@ -2235,8 +2683,10 @@
 
       /* ================= Vendas ================= */
       function renderVendas(){
-        preencherSelect($("v-cliente"), opcoesClientes());
-        preencherSelect($("v-produto"), opcoesProdutos());
+        preencherSelect($("v-cliente"), opcoesClientes(), null, "Selecione o cliente");
+        preencherSelect($("va-cliente"), opcoesClientes(), null, "Selecione o cliente");
+        if (!$("va-venc").value) $("va-venc").value = somarDias(hojeISO(), 7);
+        preencherSelect($("v-produto"), opcoesProdutos(), null, "Selecione o produto");
         atualizarLocalVenda();
         atualizarPrecoVenda(false);
         if (!$("v-venc").value) $("v-venc").value = somarDias(hojeISO(), 7);
@@ -2254,11 +2704,14 @@
         var c = S.clientes.find(function(x){ return x.id === cid; });
         var opcoes = [{ value:"empresa", label:"Empresa (sai da empresa)" }];
         if (c) opcoes.push({ value:c.id, label:"Consignado no pesqueiro (" + c.nome + ")" });
-        preencherSelect($("v-local"), opcoes);
+        var localAtual = $("v-local").value;
+        preencherSelect($("v-local"), opcoes,
+          opcoes.some(function(o){ return o.value === localAtual; }) ? localAtual : "empresa");
       }
       function atualizarPrecoVenda(forcar){
         var p = S.produtos.find(function(x){ return x.id === $("v-produto").value; });
-        if (p && (forcar || !$("v-preco").value)) $("v-preco").value = p.preco ? String(p.preco) : "";
+        if (!p) $("v-preco").value = "";
+        else if (forcar || !$("v-preco").value) $("v-preco").value = p.preco ? String(p.preco) : "";
         atualizarTotalVenda();
       }
       function totalCarrinho(){
@@ -2294,13 +2747,14 @@
         var pid = $("v-produto").value;
         var qtd = parseInt($("v-qtd").value, 10);
         var preco = numSimples($("v-preco").value);
-        if (!pid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto antes de adicionar o item." : "Cadastre um produto primeiro, na aba Estoque."); return; }
         if (isNaN(qtd) || qtd <= 0) { toast("Informe a quantidade do item antes de adicionar."); return; }
         if (preco < 0) { toast("Informe um preço válido para o item."); return; }
         var existente = S.carrinhoVenda.find(function(i){ return i.produtoId === pid && i.precoUnit === preco; });
         if (existente) existente.qtd += qtd;
         else S.carrinhoVenda.push({ produtoId:pid, produtoNome:nomeProduto(pid), qtd:qtd, precoUnit:preco });
         $("v-qtd").value = "";
+        $("v-produto").value = ""; $("v-preco").value = "";
         renderCarrinho();
         toast("Item adicionado à venda. Adicione outro ou toque em Registrar venda.");
       }
@@ -2372,6 +2826,7 @@
             : (c.vencimento < hoje ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">em aberto</span>');
           var forma = c.formaPagamento === "cartao" ? ' <span class="badge soft">cartão</span>'
             : c.formaPagamento === "a-vista" ? ' <span class="badge gray">à vista</span>' : "";
+          if (c.origem === "venda-anterior") forma += ' <span class="badge soft">só financeiro</span>';
           var h = '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div>' +
             '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + forma + '</div></div>' +
             '<div class="val">' + fmtBRL(c.valor) + '</div></div>';
@@ -2416,9 +2871,9 @@
 
 
       /* Tela do mês do fluxo de caixa: só leitura, com os dados reais do
-         mês. Saldo é caixa (recebido menos pago). A margem das vendas é
-         estimada pelo custo atual cadastrado do produto, porque a venda
-         não guarda o custo da época; sem custo cadastrado, não estima. */
+         mês. Saldo é caixa (recebido menos pago). A margem usa o custo
+         guardado na venda quando existe; venda antiga sem custo guardado
+         entra na estimativa pelo custo atual, avisada na tela. */
       function abrirMesFluxo(mk){
         var r = resumoMesFluxo(mk, S.contas, S.vendas, S.produtos);
         var ant = resumoMesFluxo(somarMesesKey(mk, -1), S.contas, S.vendas, S.produtos);
@@ -2438,14 +2893,36 @@
         } else if (r.margemEstimada == null) {
           margemHtml = '<p class="empty">' + r.vendas + (r.vendas === 1 ? " venda" : " vendas") + ' · ' + r.pacotes +
             ' pacotes · ' + fmtBRL(r.totalVendas) + ' vendidos. A margem não é calculada porque ' + r.semCusto +
-            ' pacotes vendidos estão sem custo cadastrado no produto.</p>';
+            ' pacotes vendidos estão sem custo guardado na venda e sem custo médio cadastrado no produto.</p>';
         } else {
-          var pctMargem = r.totalVendas > 0 ? Math.round(r.margemEstimada / r.totalVendas * 100) : 0;
+          function fmtPct1(x){ return (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + "%"; }
+          var detalheMargem = (r.margemProdutos || []).map(function(mp){
+            var fonteMp = mp.pacotesEstimativa && mp.pacotesCustoGuardado
+              ? ' · custo guardado ' + fmtBRL(mp.custoGuardado) + ' + estimativa antiga ' + fmtBRL(mp.custoEstimativa)
+              : (mp.pacotesEstimativa ? ' · custo estimado pelo cadastro atual' : ' · custo guardado na venda');
+            return '<div class="item"><div class="grow"><div class="t">' + esc(mp.nome) + '</div>' +
+              '<div class="s">' + mp.qtd + ' pacotes · vendido ' + fmtBRL(mp.valor) + ' · custo ' + fmtBRL(mp.custo) + fonteMp + '</div></div>' +
+              '<div class="val">' + fmtBRL(mp.margem) + '<div class="mini">' + fmtPct1(mp.pct) + ' de margem</div></div></div>';
+          }).join("");
+          var rotuloMargem = r.pacotesEstimativa ? "Margem bruta (parte estimada)" : "Margem bruta";
+          var detalheKpiMargem = fmtPct1(r.pctMargem) + " do vendido" +
+            (r.pacotesEstimativa && r.pacotesCustoGuardado ? ", custo guardado + estimativa antiga"
+              : (r.pacotesEstimativa ? ", estimada pelo custo atual" : ", pelo custo guardado na venda"));
+          var explicacaoCusto = r.pacotesEstimativa && r.pacotesCustoGuardado
+            ? 'Deste custo, ' + fmtBRL(r.custoGuardadoTotal) + ' é custo real guardado na venda (' + r.pacotesCustoGuardado +
+              ' pacotes) e ' + fmtBRL(r.custoEstimativaTotal) + ' é estimativa de venda antiga sem custo guardado (' +
+              r.pacotesEstimativa + ' pacotes), pelo custo médio atual. '
+            : (r.pacotesEstimativa
+              ? 'Estas vendas são antigas e não guardaram o custo da época, então o custo de ' + fmtBRL(r.custoEstimado) +
+                ' é estimativa pelo custo médio atual cadastrado. Venda nova já guarda o custo sozinha. '
+              : 'O custo de ' + fmtBRL(r.custoEstimado) + ' foi guardado automaticamente em cada venda, no custo médio da época dela. ' +
+                'Mudar o custo cadastrado depois não altera a margem destas vendas. ');
           margemHtml = '<div class="kpi-grid">' +
             kpi("Vendido no mês", fmtBRL(r.totalVendas), r.vendas + (r.vendas === 1 ? " venda" : " vendas") + " · " + r.pacotes + " pacotes") +
-            kpi("Margem bruta estimada", fmtBRL(r.margemEstimada), pctMargem + "% do vendido, pelo custo atual cadastrado") +
-            '</div><p class="hint">Estimativa: total vendido menos o custo atual cadastrado dos produtos vendidos (' +
-            fmtBRL(r.custoEstimado) + '). Não desconta as despesas do mês.</p>';
+            kpi(rotuloMargem, fmtBRL(r.margemEstimada), detalheKpiMargem) +
+            '</div>' + detalheMargem +
+            '<p class="hint">Total vendido menos o custo dos produtos vendidos. ' + explicacaoCusto +
+            'A porcentagem é a média ponderada da mistura vendida no mês, por isso muda devagar; o detalhe por produto mostra quem puxa a margem para cima ou para baixo. Não desconta as despesas do mês.</p>';
         }
         var cartaoDados = [
           { rotulo:"Cartão pago no mês", valor:r.cartaoPago, detalhe:r.qtdCartaoPago + (r.qtdCartaoPago === 1 ? " despesa baixada" : " despesas baixadas") },
@@ -2532,7 +3009,14 @@
           $("pg-hint").textContent = definida
             ? "Ao registrar, o próximo vencimento avança um mês a partir do dia de vencimento."
             : "Defina valor e datas acima antes de registrar pagamento — por enquanto a mensalidade está em aberto.";
-          if (!$("pg-data").value) $("pg-data").value = hojeISO();
+          if (!$("pg-data").value) $("pg-data").value = hojeLembreteISO();
+          var historico = Array.isArray(c.historicoPagamentosMensalidade) ? c.historicoPagamentosMensalidade.slice() : [];
+          historico.sort(function(a,b){ return String(b.dataPagamento || "").localeCompare(String(a.dataPagamento || "")); });
+          $("admin-pagamentos-historico").innerHTML = historico.length
+            ? '<p class="mini" style="margin:12px 0 6px"><strong>Histórico de pagamentos da mensalidade</strong></p>' + historico.slice(0, 12).map(function(h){
+                return '<div class="kv"><span>' + esc(fmtData(h.dataPagamento)) + (h.vencimentoPago ? ' · venceu ' + esc(fmtData(h.vencimentoPago)) : '') + '</span><b>' + esc(fmtBRL(h.valor)) + '</b></div>';
+              }).join("")
+            : '<p class="hint">Nenhum pagamento da mensalidade registrado ainda neste histórico.</p>';
           $("admin-bloqueio").innerHTML = c.bloqueado
             ? '<p class="mini" style="margin-bottom:10px">O acesso do dono está <strong>bloqueado</strong>. Motivo: ' + esc(c.motivoBloqueio || "—") + '.</p><button class="btn block" type="button" id="btn-liberar">Liberar acesso do dono</button>'
             : '<div class="field"><label for="motivo-bloqueio">Motivo do bloqueio (aparece para o dono)</label><input class="input" id="motivo-bloqueio" type="text" value="Mensalidade em aberto" /></div><button class="btn danger block" type="button" id="btn-bloquear">Bloquear acesso do dono</button><p class="hint">Bloquear não apaga nada: estoque, vendas e financeiro ficam guardados e voltam quando liberar.</p>';
@@ -2681,21 +3165,71 @@
       });
 
       function proximoVencimentoAPartir(baseISO, dia){
-        var p = baseISO.split("-");
-        var cand = new Date(+p[0], +p[1]-1, dia);
-        if (isoDe(cand) <= baseISO) cand = new Date(+p[0], +p[1], dia);
-        return isoDe(cand);
+        var p = String(baseISO || "").split("-");
+        if (p.length !== 3) return "";
+        var ano = +p[0], mes = +p[1];
+        function candidato(a, m){
+          return a + "-" + pad(m) + "-" + pad(Math.min(Number(dia) || 10, ultimoDiaDoMes(a, m)));
+        }
+        var cand = candidato(ano, mes);
+        if (cand <= baseISO) {
+          mes++; if (mes > 12) { mes = 1; ano++; }
+          cand = candidato(ano, mes);
+        }
+        return cand;
       }
 
       $("form-pagamento").addEventListener("submit", function(ev){
         ev.preventDefault();
+        if (!S.admin) { toast("Só o administrador registra pagamento da mensalidade."); return; }
         if (!mensalidadeDefinida()) { toast("A mensalidade ainda está em aberto. Defina valor e datas antes de registrar pagamento."); return; }
-        var data = $("pg-data").value || hojeISO();
-        var dia = (S.config.mensalidade || {}).diaVencimento || 10;
-        var prox = proximoVencimentoAPartir(data, dia);
-        db.collection("config").doc("acesso").set({ ultimoPagamento:data, proximoVencimento:prox }, { merge:true })
-          .then(function(){ toast("Pagamento registrado. Próximo vencimento: " + fmtData(prox) + "."); })
-          .catch(function(){ toast("Erro ao registrar. Tente de novo."); });
+        var data = $("pg-data").value || hojeLembreteISO();
+        var valorAtual = Number((S.config.mensalidade || {}).valor) || 0;
+        var vencimentoPago = S.config.proximoVencimento || "";
+        var proxPrevisto = proximoVencimentoAposPagamento(S.config, data);
+        confirmar("Registrar pagamento da mensalidade?",
+          fmtBRL(valorAtual) + " recebido em " + fmtData(data) + (vencimentoPago ? ", referente ao vencimento de " + fmtData(vencimentoPago) : "") +
+          ". O próximo vencimento passa para " + fmtData(proxPrevisto) + " e o lembrete some para o dono.",
+          "Registrar pagamento", function(){
+            var ref = db.collection("config").doc("acesso");
+            var btn = $("btn-pagamento");
+            btn.disabled = true;
+            /* Transacao: rele a configuracao no servidor antes de gravar, para
+               dois registros ao mesmo tempo nao avancarem o vencimento duas
+               vezes nem perderem item do historico. O estado fica no Firestore,
+               entao o aviso some em qualquer aparelho do dono. */
+            db.runTransaction(function(tx){
+              return tx.get(ref).then(function(snap){
+                var cfg = snap.exists ? snap.data() : {};
+                if (cfg.mensalidadeDefinida !== true || !(Number((cfg.mensalidade || {}).valor) > 0)) {
+                  throw new Error("mensalidade-indefinida");
+                }
+                var prox = proximoVencimentoAposPagamento(cfg, data);
+                var historico = Array.isArray(cfg.historicoPagamentosMensalidade) ? cfg.historicoPagamentosMensalidade.slice() : [];
+                historico.push({
+                  dataPagamento:data,
+                  valor:Number((cfg.mensalidade || {}).valor) || 0,
+                  vencimentoPago:cfg.proximoVencimento || "",
+                  proximoVencimento:prox,
+                  registradoEm:dataSaoPauloISO()
+                });
+                tx.set(ref, {
+                  ultimoPagamento:data,
+                  proximoVencimento:prox,
+                  historicoPagamentosMensalidade:historico
+                }, { merge:true });
+                return prox;
+              });
+            }).then(function(prox){
+              btn.disabled = false;
+              toast("Pagamento registrado. Próximo vencimento: " + fmtData(prox) + ".");
+            }).catch(function(err){
+              btn.disabled = false;
+              toast(err && err.message === "mensalidade-indefinida"
+                ? "A mensalidade ainda está em aberto. Defina valor e datas antes de registrar pagamento."
+                : "Erro ao registrar. Verifique a conexão e tente de novo.");
+            });
+          });
       });
 
       $("btn-reset-senha").addEventListener("click", function(){
@@ -2750,29 +3284,54 @@
         var de = $("mov-de").value, para = $("mov-para").value;
         var qtd = parseInt($("mov-qtd").value, 10);
         var obs = $("mov-obs").value.trim();
-        if (!pid) { toast("Cadastre um produto primeiro."); return; }
+        if (!pid) { toast(opcoesProdutos().length ? "Selecione o produto da movimentação." : "Cadastre um produto primeiro, nesta aba."); return; }
+        if ((tipo === "entrada" || tipo === "ajuste" || tipo === "transferencia" || tipo === "devolucao") && !para) { toast("Selecione o destino da movimentação."); return; }
+        if ((tipo === "transferencia" || tipo === "devolucao" || tipo === "perda" || tipo === "doacao") && !de) { toast("Selecione a origem da movimentação."); return; }
         if (isNaN(qtd) || (tipo !== "ajuste" && qtd <= 0) || (tipo === "ajuste" && qtd < 0)) { toast("Informe uma quantidade válida."); return; }
         var batch = db.batch();
+        var custoEntradaInfo = null;
         if (tipo === "entrada") {
+          var prodEntrada = S.produtos.find(function(x){ return x.id === pid; });
+          var custoAtualEntrada = prodEntrada ? (Number(prodEntrada.custo) || 0) : 0;
+          var textoCusto = $("mov-custo").value.trim();
+          var custoEntrada = textoCusto === "" ? custoAtualEntrada : numSimples(textoCusto);
+          if ((textoCusto !== "" && isNaN(parseFloat(textoCusto.replace(",", ".")))) || custoEntrada < 0) {
+            toast("Informe um custo unitário válido para esta entrada, ou deixe o valor já preenchido."); return;
+          }
+          var qtdAntesEntrada = qtdTotalProduto(pid);
+          var custoMedioNovo = custoMedioAposEntrada(qtdAntesEntrada, custoAtualEntrada, qtd, custoEntrada);
+          custoEntradaInfo = { custoEntrada:custoEntrada, custoMedioNovo:custoMedioNovo, custoAnterior:custoAtualEntrada };
           ajustarEstoque(batch, pid, para, qtd);
-          registrarMov(batch, { tipo:"entrada", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
+          batch.set(db.collection("produtos").doc(pid), { custo:custoMedioNovo }, { merge:true });
+          registrarMov(batch, { tipo:"entrada", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs,
+            custoUnitEntrada:custoEntrada, custoMedioAnterior:custoAtualEntrada,
+            custoMedioResultante:custoMedioNovo, qtdEstoqueAntes:qtdAntesEntrada });
         } else if (tipo === "transferencia" || tipo === "devolucao") {
           if (de === para) { toast("Origem e destino precisam ser diferentes."); return; }
           if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
           ajustarEstoque(batch, pid, de, -qtd);
           ajustarEstoque(batch, pid, para, qtd);
           registrarMov(batch, { tipo:tipo, produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
-        } else if (tipo === "perda") {
+        } else if (tipo === "perda" || tipo === "doacao") {
           if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
           ajustarEstoque(batch, pid, de, -qtd);
-          registrarMov(batch, { tipo:"perda", produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), qtd:qtd, obs:obs });
+          registrarMov(batch, { tipo:tipo, produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), qtd:qtd, obs:obs });
         } else if (tipo === "ajuste") {
           ajustarEstoque(batch, pid, para, 0, qtd);
           registrarMov(batch, { tipo:"ajuste", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
         }
         batch.commit().then(function(){
           $("mov-qtd").value = ""; $("mov-obs").value = "";
-          toast("Movimentação registrada.");
+          $("mov-produto").value = "";
+          if (tipo === "entrada" && custoEntradaInfo) {
+            S.movCustoEditado = false; S.movCustoProdutoId = "";
+            $("mov-custo").value = "";
+            toast(custoEntradaInfo.custoMedioNovo !== custoEntradaInfo.custoAnterior
+              ? "Entrada registrada. Custo médio de " + nomeProduto(pid) + " virou " + fmtBRL(custoEntradaInfo.custoMedioNovo) + "."
+              : "Entrada registrada, custo médio mantido em " + fmtBRL(custoEntradaInfo.custoMedioNovo) + ".");
+          } else {
+            toast(tipo === "doacao" ? "Doação/brinde registrado: saiu do estoque, sem mexer no financeiro." : "Movimentação registrada.");
+          }
         }).catch(function(){ toast("Erro ao registrar. Tente de novo."); });
       });
 
@@ -2850,6 +3409,9 @@
         renderPedidos();
       });
       $("btn-novo-pedido").addEventListener("click", function(){
+        // Fechar o formulário de pedido novo limpa o não salvo, para não
+        // reabrir armado depois. Edição identificada é preservada.
+        if (S.formPedidoAberto && !$("pd-id").value) { limparFormPedido(); return; }
         S.formPedidoAberto = !S.formPedidoAberto;
         renderPedidos();
         if (S.formPedidoAberto) $("pd-form-card").scrollIntoView({ behavior:"smooth", block:"start" });
@@ -2858,7 +3420,7 @@
         ev.preventDefault();
         if (S.salvandoPedido) return;
         var cid = $("pd-cliente").value;
-        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente do pedido." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
         var dataEntrega = $("pd-entrega").value;
         if (!dataEntrega) { toast("Informe a data combinada da entrega."); return; }
         var itens = S.carrinhoPedido.slice();
@@ -2866,7 +3428,7 @@
           var pid0 = $("pd-produto").value;
           var qtd0 = parseInt($("pd-qtd").value, 10);
           var preco0 = numSimples($("pd-preco").value);
-          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!pid0) { toast(opcoesProdutos().length ? "Selecione o produto do pedido, ou adicione os itens um a um." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade do pedido, ou adicione os itens um a um."); return; }
           if (preco0 < 0) { toast("Informe um preço válido."); return; }
           itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
@@ -3004,7 +3566,7 @@
             '<div><label>Quantidade</label><input class="input" type="number" min="1" step="1" inputmode="numeric" data-entrega-qtd="' + idx + '" value="' + i.qtd + '" /></div>' +
             '<div><label>Preço un. (R$)</label><input class="input" type="number" min="0" step="0.01" inputmode="decimal" data-entrega-preco="' + idx + '" value="' + i.precoUnit + '" /></div></div>';
         }).join("");
-        var opcoesProduto = opcoesProdutos().map(function(o){
+        var opcoesProduto = '<option value="">Selecione o produto</option>' + opcoesProdutos().map(function(o){
           return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
         }).join("");
         $("modal-root").innerHTML =
@@ -3036,7 +3598,7 @@
         var novoProd = $("ent-novo-produto");
         function precoNovo(){
           var prod = S.produtos.find(function(x){ return x.id === novoProd.value; });
-          if (prod) $("ent-novo-preco").value = prod.preco ? String(prod.preco) : "";
+          $("ent-novo-preco").value = prod && prod.preco ? String(prod.preco) : "";
         }
         if (novoProd) { novoProd.addEventListener("change", precoNovo); precoNovo(); }
         $("ent-local").addEventListener("change", function(){ sincronizarEntregaDom(); renderEntregaModal(); });
@@ -3075,10 +3637,10 @@
             ": tem " + faltaLocal.tem + " pacotes e a entrega pede " + faltaLocal.pede + ". Nada foi gravado e o pedido continua pendente.");
           return;
         }
-        var itensGravados = itens.map(function(i){
+        var itensGravados = itensComCustoGuardado(itens.map(function(i){
           return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
                    subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
-        });
+        }), S.produtos);
         var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
         var total = totalItensPedido(itensGravados);
         var hoje = hojeISO();
@@ -3108,7 +3670,7 @@
               clienteId: p.clienteId, clienteNome: p.clienteNome,
               localId: e.localId, localNome: nomeLocal(e.localId),
               produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
-              qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+              qtd: primeiro.qtd, precoUnit: primeiro.precoUnit, custoUnit: primeiro.custoUnit,
               itens: itensGravados, qtdTotal: qtdTotal, total: total,
               forma: e.forma, data: hoje, contaId: contaRef.id, pedidoId: p.id,
               criadoEm: firebase.firestore.FieldValue.serverTimestamp()
@@ -3167,7 +3729,7 @@
         var cid = $("v-cliente").value;
         var localId = $("v-local").value;
         var forma = $("v-forma").value;
-        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente da venda." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
         // Itens da venda: os adicionados no carrinho; se nenhum foi adicionado,
         // vale o item preenchido nos campos (jeito antigo, um produto só).
         var itens = S.carrinhoVenda.slice();
@@ -3175,7 +3737,7 @@
           var pid0 = $("v-produto").value;
           var qtd0 = parseInt($("v-qtd").value, 10);
           var preco0 = numSimples($("v-preco").value);
-          if (!pid0) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!pid0) { toast(opcoesProdutos().length ? "Selecione o produto da venda, ou adicione os itens um a um." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(qtd0) || qtd0 <= 0) { toast("Informe a quantidade da venda, ou adicione os itens um a um."); return; }
           if (preco0 < 0) { toast("Informe um preço válido."); return; }
           itens = [{ produtoId:pid0, produtoNome:nomeProduto(pid0), qtd:qtd0, precoUnit:preco0 }];
@@ -3193,10 +3755,10 @@
         }
         var cliente = S.clientes.find(function(x){ return x.id === cid; });
         var clienteNome = cliente ? cliente.nome : "";
-        var itensGravados = itens.map(function(i){
+        var itensGravados = itensComCustoGuardado(itens.map(function(i){
           return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
                    subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
-        });
+        }), S.produtos);
         var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
         var total = Math.round(itensGravados.reduce(function(s,i){ return s + i.subtotal; }, 0) * 100) / 100;
         var hoje = hojeISO();
@@ -3210,7 +3772,7 @@
           // Campos antigos mantidos (primeiro item) para compatibilidade com
           // vendas de um item só já lançadas e telas que leem esses campos.
           produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
-          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit, custoUnit: primeiro.custoUnit,
           itens: itensGravados, qtdTotal: qtdTotal,
           total: total,
           forma: forma, data: hoje, contaId: contaRef.id,
@@ -3237,7 +3799,11 @@
         if (btnVenda) btnVenda.disabled = true;
         batch.commit().then(function(){
           S.carrinhoVenda = [];
-          $("v-qtd").value = "";
+          $("v-qtd").value = ""; $("v-preco").value = "";
+          $("v-cliente").value = ""; $("v-produto").value = "";
+          $("v-forma").value = "prazo"; $("wrap-v-venc").classList.remove("hidden");
+          $("v-venc").value = somarDias(hojeISO(), 7);
+          atualizarLocalVenda();
           renderCarrinho();
           toast("Venda registrada: " + fmtBRL(total) + (forma === "vista" ? " (recebido à vista)." : " — conta a receber criada."));
         }).catch(function(){
@@ -3326,6 +3892,43 @@
           });
         });
       }
+
+      /* Venda anterior ao sistema: só a conta a receber, sem estoque. */
+      $("btn-venda-anterior").addEventListener("click", function(){
+        var form = $("form-venda-anterior");
+        var abrir = form.classList.contains("hidden");
+        // Fechar limpa o não salvo, para não reabrir armado depois.
+        if (!abrir) { limparFormVendaAnterior(); return; }
+        form.classList.toggle("hidden", !abrir);
+        $("btn-venda-anterior").textContent = (abrir ? "⌄" : "›") + " Venda anterior, já saiu do estoque";
+        $("btn-venda-anterior").setAttribute("aria-expanded", abrir ? "true" : "false");
+      });
+      $("va-forma").addEventListener("change", function(){
+        $("wrap-va-venc").classList.toggle("hidden", $("va-forma").value === "vista");
+      });
+      $("form-venda-anterior").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        if (S.salvandoVendaAnterior) return;
+        var cid = $("va-cliente").value;
+        if (!cid) { toast(opcoesClientes().length ? "Selecione o cliente da venda anterior." : "Cadastre um cliente primeiro, na aba Clientes."); return; }
+        var valor = numSimples($("va-valor").value);
+        if (!(valor > 0)) { toast("Informe o valor a receber, maior que zero."); return; }
+        var cliente = S.clientes.find(function(x){ return x.id === cid; });
+        var dados = montarContaVendaAnterior({
+          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          valor: valor, descricao: $("va-desc").value.trim(),
+          forma: $("va-forma").value, vencimento: $("va-venc").value
+        }, hojeISO());
+        S.salvandoVendaAnterior = true;
+        var btn = $("btn-va-salvar"); btn.disabled = true;
+        db.collection("contas").add(dados).then(function(){
+          $("va-valor").value = ""; $("va-desc").value = ""; $("va-cliente").value = "";
+          toast("Venda anterior lançada só no financeiro: " + fmtBRL(valor) +
+            (dados.status === "pago" ? " já recebido." : " a receber de " + (dados.clienteNome || "cliente") + ".") +
+            " Estoque não foi mexido.");
+        }).catch(function(){ toast("Erro ao lançar a venda anterior. Nada foi gravado."); })
+        .then(function(){ S.salvandoVendaAnterior = false; btn.disabled = false; });
+      });
 
       /* ================= Ações: contas ================= */
       function atualizarFormaConta(){
@@ -3434,6 +4037,11 @@
           renderTudo();
           return;
         }
+        if (alvo("data-toggle-custo-grafico")) {
+          S.custoGraficoAberto = !S.custoGraficoAberto;
+          renderGraficos();
+          return;
+        }
         var vc = alvo("data-vendas-cliente");
         if (vc) {
           abrirVendasClienteGrafico(parseInt(vc.getAttribute("data-vendas-cliente"), 10));
@@ -3495,7 +4103,7 @@
           var novoPid = $("ent-novo-produto").value;
           var novoQtd = parseInt($("ent-novo-qtd").value, 10);
           var novoPreco = numSimples($("ent-novo-preco").value);
-          if (!novoPid) { toast("Cadastre um produto primeiro, na aba Estoque."); return; }
+          if (!novoPid) { toast(opcoesProdutos().length ? "Selecione o produto que vai adicionar à entrega." : "Cadastre um produto primeiro, na aba Estoque."); return; }
           if (isNaN(novoQtd) || novoQtd <= 0) { toast("Informe a quantidade do item que vai adicionar."); return; }
           if (novoPreco < 0) { toast("Informe um preço válido para o item."); return; }
           var jaTem = S.entregaPedido.itens.find(function(i){ return i.produtoId === novoPid && i.precoUnit === novoPreco; });
@@ -3517,6 +4125,14 @@
           if (v) cancelarVenda(v);
           return;
         }
+        var cr = alvo("data-cat-rapida");
+        if (cr) {
+          var cat = categoriaRapida(cr.getAttribute("data-cat-rapida"));
+          $("c-cat").value = cat.categoria;
+          if (cat.tipo) $("c-tipo").value = cat.tipo;
+          toast(cat.categoria + ": só financeiro, sem mexer no estoque. Confira valor e descrição e lance a conta.");
+          return;
+        }
         var pc = alvo("data-pagar-conta");
         if (pc) {
           db.collection("contas").doc(pc.getAttribute("data-pagar-conta")).set({ status:"pago", dataPagamento:hojeISO() }, { merge:true })
@@ -3532,7 +4148,10 @@
         var xc = alvo("data-excluir-conta");
         if (xc) {
           var conta = S.contas.find(function(x){ return x.id === xc.getAttribute("data-excluir-conta"); });
-          confirmar("Excluir esta conta?", (conta ? conta.descricao + " · " + fmtBRL(conta.valor) : "") + " Esta exclusão não desfaz vendas já registradas.", "Excluir conta", function(){
+          confirmar("Excluir esta conta?", (conta ? conta.descricao + " · " + fmtBRL(conta.valor) : "") +
+            (conta && conta.origem === "venda-anterior"
+              ? " É uma venda anterior só do financeiro: excluir não mexe no estoque."
+              : " Esta exclusão não desfaz vendas já registradas."), "Excluir conta", function(){
             db.collection("contas").doc(xc.getAttribute("data-excluir-conta")).delete()
               .then(function(){ toast("Conta excluída."); }).catch(function(){ toast("Erro. Tente de novo."); });
           });
