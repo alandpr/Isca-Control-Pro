@@ -1249,7 +1249,83 @@
       }
 
       /* ================= Navegação ================= */
+      /* Formulário de lançamento novo não fica armado ao trocar de aba:
+         sair da tela limpa tipo/cliente/produto/categoria herdados, para
+         voltar e lançar sem perceber no cliente ou tipo antigo. Nada aqui
+         grava nem apaga registro salvo: só limpa campo ainda não enviado.
+         Edição de pedido/produto/cliente já aberta é preservada, porque a
+         tela identifica claramente que é edição ("Editar...", botão de
+         salvar alterações e cancelar edição); fechar perderia o trabalho
+         sem ganho de segurança. A conferência de entrega é modal: a barra
+         de abas fica atrás dela, e ela também é preservada identificada. */
+      function limparFormMovimentacao(){
+        if (!$("form-mov")) return;
+        $("form-mov").reset();
+        $("mov-tipo").value = "entrada";
+        $("mov-produto").value = "";
+        $("mov-de").value = "";
+        $("mov-para").value = "empresa";
+        $("mov-qtd").value = "";
+        $("mov-obs").value = "";
+        $("mov-custo").value = "";
+        S.movCustoEditado = false; S.movCustoProdutoId = "";
+        ajustarCamposMov();
+        // Produto sem seleção: custo continua vazio até ele escolher.
+        $("mov-custo").value = "";
+      }
+      function limparFormVenda(){
+        if (!$("form-venda")) return;
+        S.carrinhoVenda = [];
+        $("form-venda").reset();
+        $("v-cliente").value = "";
+        $("v-produto").value = "";
+        $("v-qtd").value = ""; $("v-preco").value = "";
+        $("v-forma").value = "prazo";
+        $("wrap-v-venc").classList.remove("hidden");
+        $("v-venc").value = somarDias(hojeISO(), 7);
+        atualizarLocalVenda();
+        renderCarrinho();
+      }
+      function limparFormVendaAnterior(){
+        if (!$("form-venda-anterior")) return;
+        $("form-venda-anterior").reset();
+        $("va-cliente").value = "";
+        $("va-valor").value = ""; $("va-desc").value = "";
+        $("va-forma").value = "prazo";
+        $("wrap-va-venc").classList.remove("hidden");
+        $("va-venc").value = somarDias(hojeISO(), 7);
+        $("form-venda-anterior").classList.add("hidden");
+        $("btn-venda-anterior").textContent = "› Venda anterior, já saiu do estoque";
+        $("btn-venda-anterior").setAttribute("aria-expanded", "false");
+      }
+      function limparFormConta(){
+        if (!$("form-conta")) return;
+        $("form-conta").reset();
+        $("c-tipo").value = "receber";
+        $("c-valor").value = ""; $("c-desc").value = ""; $("c-cat").value = "";
+        $("c-cartao").checked = false; $("c-avista").checked = false;
+        $("c-venc").value = hojeISO();
+        atualizarFormaConta();
+      }
+      function limparFormulariosAoSairDaAba(tabAnterior){
+        if (tabAnterior === "estoque") {
+          limparFormMovimentacao();
+          // Cadastro de produto novo também volta limpo; edição aberta fica.
+          if ($("form-prod") && !$("p-id").value) $("form-prod").reset();
+        } else if (tabAnterior === "vendas") {
+          limparFormVenda();
+          limparFormVendaAnterior();
+        } else if (tabAnterior === "pedidos") {
+          // Pedido novo não salvo fecha e limpa; edição identificada fica.
+          if (!$("pd-id").value) limparFormPedido();
+        } else if (tabAnterior === "financeiro") {
+          limparFormConta();
+        } else if (tabAnterior === "clientes") {
+          if ($("form-cliente") && !$("cl-id").value) $("form-cliente").reset();
+        }
+      }
       function irPara(tab){
+        if (S.tab && S.tab !== tab) limparFormulariosAoSairDaAba(S.tab);
         S.tab = tab;
         document.querySelectorAll(".tabbar button").forEach(function(b){
           var ativa = b.dataset.tab === tab;
@@ -3152,6 +3228,9 @@
         renderPedidos();
       });
       $("btn-novo-pedido").addEventListener("click", function(){
+        // Fechar o formulário de pedido novo limpa o não salvo, para não
+        // reabrir armado depois. Edição identificada é preservada.
+        if (S.formPedidoAberto && !$("pd-id").value) { limparFormPedido(); return; }
         S.formPedidoAberto = !S.formPedidoAberto;
         renderPedidos();
         if (S.formPedidoAberto) $("pd-form-card").scrollIntoView({ behavior:"smooth", block:"start" });
@@ -3637,6 +3716,8 @@
       $("btn-venda-anterior").addEventListener("click", function(){
         var form = $("form-venda-anterior");
         var abrir = form.classList.contains("hidden");
+        // Fechar limpa o não salvo, para não reabrir armado depois.
+        if (!abrir) { limparFormVendaAnterior(); return; }
         form.classList.toggle("hidden", !abrir);
         $("btn-venda-anterior").textContent = (abrir ? "⌄" : "›") + " Venda anterior, já saiu do estoque";
         $("btn-venda-anterior").setAttribute("aria-expanded", abrir ? "true" : "false");
