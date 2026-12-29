@@ -435,6 +435,11 @@
                 <label for="mov-qtd" id="mov-qtd-label">Quantidade (pacotes)</label>
                 <input class="input" id="mov-qtd" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required />
               </div>
+              <div class="field" id="wrap-mov-custo">
+                <label for="mov-custo">Custo unitário desta entrada (R$)</label>
+                <input class="input" id="mov-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                <p class="hint">Já vem preenchido com o custo atual. Só mude se esta compra custou diferente: o app mistura com o estoque que já tinha e calcula o custo médio sozinho.</p>
+              </div>
               <div class="field">
                 <label for="mov-obs" id="mov-obs-label">Observação (opcional)</label>
                 <input class="input" id="mov-obs" type="text" placeholder="Ex.: entrega de sexta-feira" />
@@ -463,7 +468,7 @@
                   <input class="input" id="p-preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
                 </div>
                 <div class="field">
-                  <label for="p-custo">Custo (R$)</label>
+                  <label for="p-custo">Custo médio atual (R$)</label>
                   <input class="input" id="p-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
                 </div>
               </div>
@@ -928,6 +933,9 @@
         mesesAbertos: {},      // grupos de mês abertos/fechados pelo usuário, por lista
         graficoClientes: [],   // clientes do gráfico de faturamento, na ordem exibida
         salvandoVenda: false,
+        custoGraficoAberto: false, // grafico de evolucao do custo medio recolhido por padrao
+        movCustoEditado: false,    // ele alterou o custo da entrada nesta tela
+        movCustoProdutoId: "",     // produto para o qual o custo da entrada foi preenchido
         fluxoTudo: false       // fluxo de caixa: false = últimos 6 meses, true = linha do tempo inteira
       };
 
@@ -1421,9 +1429,88 @@
       function itensDaVenda(v){
         if (v && Array.isArray(v.itens) && v.itens.length) return v.itens;
         // Venda antiga, de um item só, já lançada antes da venda com vários itens.
-        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit }];
+        return [{ produtoId:(v||{}).produtoId, produtoNome:(v||{}).produtoNome, qtd:(v||{}).qtd, precoUnit:(v||{}).precoUnit, custoUnit:(v||{}).custoUnit }];
       }
 
+
+      /* CUSTO-INICIO */
+      /* Custo correto sem trabalho extra: a venda guarda sozinha o custo
+         vigente de cada item; a entrada mistura o custo informado com o
+         estoque total existente e vira custo medio ponderado. Venda antiga,
+         sem custo guardado, segue na estimativa pelo custo atual, avisada. */
+      function arredondarCusto(x){
+        var n = Number(x) || 0;
+        return Math.round(n * 10000) / 10000;
+      }
+      function custoMedioAposEntrada(qtdAtual, custoAtual, qtdEntrada, custoEntrada){
+        var qa = Math.max(0, Number(qtdAtual) || 0);
+        var ca = Math.max(0, Number(custoAtual) || 0);
+        var qe = Math.max(0, Number(qtdEntrada) || 0);
+        var ce = Math.max(0, Number(custoEntrada) || 0);
+        if (qe <= 0) return arredondarCusto(ca);
+        if (qa <= 0) return arredondarCusto(ce);
+        return arredondarCusto((qa * ca + qe * ce) / (qa + qe));
+      }
+      function itensComCustoGuardado(itens, produtos){
+        var mapa = {};
+        (produtos || []).forEach(function(p){ mapa[p.id] = Number(p.custo) || 0; });
+        return (itens || []).map(function(i){
+          var copia = {};
+          Object.keys(i || {}).forEach(function(k){ copia[k] = i[k]; });
+          var custo = i && i.produtoId != null ? mapa[i.produtoId] : undefined;
+          copia.custoUnit = custo > 0 ? arredondarCusto(custo) : null;
+          return copia;
+        });
+      }
+      function custoDoItemVenda(item, custoAtual){
+        var guardado = item ? Number(item.custoUnit) : NaN;
+        if (guardado > 0) return { custo:guardado, fonte:"guardado" };
+        var atual = Number(custoAtual) || 0;
+        if (atual > 0) return { custo:atual, fonte:"estimativa" };
+        return { custo:0, fonte:"" };
+      }
+      function evolucaoCustoMedio(movs, produtos, hoje){
+        var mesAtual = String(hoje || "").slice(0, 7);
+        var mapa = {};
+        function garantir(id, nome){
+          if (!mapa[id]) mapa[id] = { produtoId:id, nome:nome || "Produto removido", pontosMapa:{}, temHistorico:false };
+          if (nome) mapa[id].nome = nome;
+          return mapa[id];
+        }
+        function tempoMov(m){
+          var t = m && m.criadoEm;
+          if (t && typeof t.seconds === "number") return t.seconds;
+          if (t && typeof t.toMillis === "function") return t.toMillis() / 1000;
+          return 0;
+        }
+        (movs || []).filter(function(m){
+          return m && m.tipo === "entrada" && Number(m.custoMedioResultante) > 0 &&
+            /^\d{4}-\d{2}/.test(String(m.data || ""));
+        }).slice().sort(function(a,b){
+          var da = String(a.data || ""), db = String(b.data || "");
+          if (da !== db) return da < db ? -1 : 1;
+          return tempoMov(a) - tempoMov(b);
+        }).forEach(function(m){
+          var serie = garantir(m.produtoId || m.produtoNome || "sem-produto", m.produtoNome);
+          serie.pontosMapa[String(m.data).slice(0,7)] = arredondarCusto(m.custoMedioResultante);
+          serie.temHistorico = true;
+        });
+        (produtos || []).forEach(function(p){
+          if (Number(p.custo) > 0 && /^\d{4}-\d{2}$/.test(mesAtual)) {
+            garantir(p.id, p.nome).pontosMapa[mesAtual] = arredondarCusto(p.custo);
+          }
+        });
+        return Object.keys(mapa).map(function(k){
+          var serie = mapa[k];
+          serie.pontos = Object.keys(serie.pontosMapa).sort().map(function(mk){
+            return { mes:mk, custo:serie.pontosMapa[mk], atual:mk === mesAtual };
+          }).slice(-6);
+          delete serie.pontosMapa;
+          return serie;
+        }).filter(function(serie){ return serie.pontos.length; })
+          .sort(function(a,b){ return a.nome < b.nome ? -1 : (a.nome > b.nome ? 1 : 0); });
+      }
+      /* CUSTO-FIM */
 
       /* GRAFICOS-SAIDAS-INICIO */
       var CORES_GRAFICO = ["#0b5b45", "#cf4a1c", "#e0a100", "#2563eb", "#7c3aed", "#0e7490", "#be185d", "#65a30d"];
@@ -1632,6 +1719,8 @@
         var custoPorProduto = {};
         produtos.forEach(function(p){ custoPorProduto[p.id] = Number(p.custo) || 0; });
         var pacotes = 0, custoEstimado = 0, semCusto = 0;
+        var custoGuardadoTotal = 0, custoEstimativaTotal = 0;
+        var pacotesCustoGuardado = 0, pacotesEstimativa = 0;
         var margemMapa = {};
         vendasMes.forEach(function(v){
           itensDaVenda(v).forEach(function(i){
@@ -1640,12 +1729,21 @@
             pacotes += qtd;
             var valorItem = i.subtotal != null ? Number(i.subtotal) || 0 : qtd * (Number(i.precoUnit) || 0);
             var chave = i.produtoId || i.produtoNome || "sem-produto";
-            if (!margemMapa[chave]) margemMapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0, custo:0, semCusto:0 };
+            if (!margemMapa[chave]) margemMapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0, custo:0, custoGuardado:0, custoEstimativa:0, pacotesCustoGuardado:0, pacotesEstimativa:0, semCusto:0 };
             var mp = margemMapa[chave];
             mp.qtd += qtd; mp.valor += valorItem;
-            var custo = i.produtoId != null ? custoPorProduto[i.produtoId] : undefined;
-            if (custo > 0) { custoEstimado += qtd * custo; mp.custo += qtd * custo; }
-            else { semCusto += qtd; mp.semCusto += qtd; }
+            var custoItem = custoDoItemVenda(i, i.produtoId != null ? custoPorProduto[i.produtoId] : undefined);
+            if (custoItem.custo > 0) {
+              custoEstimado += qtd * custoItem.custo;
+              mp.custo += qtd * custoItem.custo;
+              if (custoItem.fonte === "guardado") {
+                custoGuardadoTotal += qtd * custoItem.custo; pacotesCustoGuardado += qtd;
+                mp.custoGuardado += qtd * custoItem.custo; mp.pacotesCustoGuardado += qtd;
+              } else {
+                custoEstimativaTotal += qtd * custoItem.custo; pacotesEstimativa += qtd;
+                mp.custoEstimativa += qtd * custoItem.custo; mp.pacotesEstimativa += qtd;
+              }
+            } else { semCusto += qtd; mp.semCusto += qtd; }
           });
         });
         var margemProdutos = Object.keys(margemMapa).map(function(k){
@@ -1668,6 +1766,8 @@
           receitasCategoria: agruparPorCategoria(recPagas),
           vendas: vendasMes.length, totalVendas: totalVendas, pacotes: pacotes,
           custoEstimado: custoEstimado, semCusto: semCusto,
+          custoGuardadoTotal: custoGuardadoTotal, custoEstimativaTotal: custoEstimativaTotal,
+          pacotesCustoGuardado: pacotesCustoGuardado, pacotesEstimativa: pacotesEstimativa,
           margemEstimada: semCusto ? null : totalVendas - custoEstimado,
           pctMargem: (semCusto || !(totalVendas > 0)) ? null : (totalVendas - custoEstimado) / totalVendas * 100,
           margemProdutos: margemProdutos
@@ -1690,6 +1790,33 @@
           return '<div>' + conteudo + '</div>';
         }).join("");
       }
+      function graficoCustoMedioHtml(){
+        var series = evolucaoCustoMedio(S.movs, S.produtos, hojeISO());
+        var botao = '<button class="btn soft block" type="button" data-toggle-custo-grafico="1" aria-expanded="' +
+          (S.custoGraficoAberto ? "true" : "false") + '">' +
+          (S.custoGraficoAberto ? "⌄" : "›") + ' Evolução do custo médio por produto</button>';
+        if (!S.custoGraficoAberto) return botao;
+        if (!series.length) {
+          return botao + '<p class="empty">Ainda não há custo médio para mostrar. Cadastre o custo do produto ou lance uma entrada de estoque informando o custo; o gráfico começa daí, sem ponto antigo inventado.</p>';
+        }
+        var temHistorico = series.some(function(x){ return x.temHistorico; });
+        var corpo = series.map(function(serie, idx){
+          var max = Math.max.apply(null, serie.pontos.map(function(pt){ return pt.custo; }).concat([0.01]));
+          var colunas = serie.pontos.map(function(pt){
+            var altura = Math.max(4, Math.round(pt.custo / max * 72));
+            return '<div class="col-item"><div class="col-val">' + esc(fmtBRL(pt.custo)) + '</div>' +
+              '<div class="col-bar" style="height:' + altura + 'px;background:' + CORES_GRAFICO[idx % CORES_GRAFICO.length] + '"></div>' +
+              '<div class="col-lab">' + esc(nomeMes(pt.mes).split("/")[0].slice(0,3)) + '<br>' + esc(pt.mes.split("-")[0]) +
+              (pt.atual ? '<br>hoje' : '') + '</div></div>';
+          }).join("");
+          return '<div style="margin-top:14px"><div class="t" style="font-weight:700">' + esc(serie.nome) + '</div>' +
+            '<div class="col-chart" style="height:128px">' + colunas + '</div></div>';
+        }).join("");
+        return botao + corpo + '<p class="hint">' + (temHistorico
+          ? 'Cada ponto é o custo médio resultante das entradas daquele mês; o ponto de hoje é o custo médio atual cadastrado. Antes da primeira entrada com custo informado não há ponto, para não inventar histórico.'
+          : 'Ainda não há histórico de entradas com custo informado: por enquanto só aparece o custo médio atual de hoje, sem ponto antigo inventado. A evolução começa na próxima entrada.') + '</p>';
+      }
+
       function renderGraficos(){
         var box = $("dash-graficos");
         if (!box) return;
@@ -1749,6 +1876,8 @@
             barrasHorizontaisHtml(clientes, fmtBRL) + '</div>' +
           '<div class="chart-box"><h4>Estoque por local</h4><p class="hint">Pacotes guardados agora na empresa e em cada pesqueiro.</p>' +
             barrasHorizontaisHtml(estoqueLocais, function(v){ return v + " pacotes"; }) + '</div>' +
+          '<div class="chart-box"><h4>Custo médio</h4><p class="hint">Como o custo de cada produto vem mudando, sem preencher nada a mais.</p>' +
+            graficoCustoMedioHtml() + '</div>' +
           '</div>';
       }
       function abrirVendasClienteGrafico(idx){
@@ -2058,7 +2187,7 @@
             (l.id !== "empresa" && clienteTemFreezer(l.id) ? '<span class="badge soft fz">freezer da empresa</span>' : '<span class="mini fz">' + totalLocal + ' pacotes</span>') + '</div>';
           itens.forEach(function(i){
             var baixo = (Number(i.p.estoqueMinimo) || 0) > 0 && qtdTotalProduto(i.p.id) <= (Number(i.p.estoqueMinimo) || 0);
-            html += '<div class="item"><div class="grow"><div class="t">' + esc(i.p.nome) + '</div><div class="s">Venda ' + fmtBRL(i.p.preco) + ' · custo ' + fmtBRL(i.p.custo) + (baixo ? ' · <span class="badge warn">estoque baixo</span>' : '') + '</div></div><div class="qtd">' + i.q + '</div></div>';
+            html += '<div class="item"><div class="grow"><div class="t">' + esc(i.p.nome) + '</div><div class="s">Venda ' + fmtBRL(i.p.preco) + ' · custo médio ' + fmtBRL(i.p.custo) + (baixo ? ' · <span class="badge warn">estoque baixo</span>' : '') + '</div></div><div class="qtd">' + i.q + '</div></div>';
           });
           html += '</div>';
         });
@@ -2078,8 +2207,12 @@
             else if (m.tipo === "perda" || m.tipo === "doacao") rota = "saiu de " + esc(m.deNome || "");
             else if (m.tipo === "ajuste") rota = "em " + esc(m.paraNome || "") + " · novo total";
             else rota = esc(m.deNome || "") + " → " + esc(m.paraNome || "");
+            var detalheCusto = (m.tipo === "entrada" && Number(m.custoUnitEntrada) > 0)
+              ? ' · custo da entrada ' + fmtBRL(m.custoUnitEntrada) +
+                (Number(m.custoMedioResultante) > 0 ? ' · custo médio virou ' + fmtBRL(m.custoMedioResultante) : '')
+              : '';
             return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
-              '<div class="s">' + rota + ' · ' + fmtData(m.data) + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
+              '<div class="s">' + rota + ' · ' + fmtData(m.data) + detalheCusto + (m.obs ? ' · ' + esc(m.obs) : '') + '</div></div>' +
               '<div class="val">' + m.qtd + ' <small>pacotes</small></div></div>';
           }, function(g){
             var pacotes = g.reduce(function(s,m){ return s + (Number(m.qtd) || 0); }, 0);
@@ -2092,7 +2225,7 @@
         if (S.produtos.length) {
           $("prod-lista").innerHTML = S.produtos.map(function(p){
             return '<div class="item"><div class="grow"><div class="t">' + esc(p.nome) + (p.ativo === false ? ' <span class="badge gray">inativo</span>' : '') + '</div>' +
-              '<div class="s">Venda ' + fmtBRL(p.preco) + ' · custo ' + fmtBRL(p.custo) + ' · mínimo ' + (p.estoqueMinimo || 0) + ' · total em estoque: ' + qtdTotalProduto(p.id) + '</div></div>' +
+              '<div class="s">Venda ' + fmtBRL(p.preco) + ' · custo médio ' + fmtBRL(p.custo) + ' · mínimo ' + (p.estoqueMinimo || 0) + ' · total em estoque: ' + qtdTotalProduto(p.id) + '</div></div>' +
               '<div><button class="btn small soft" type="button" data-editar-produto="' + p.id + '">Editar</button></div></div>';
           }).join("");
         } else {
@@ -2101,10 +2234,23 @@
       }
       function clienteTemFreezer(id){ var c = S.clientes.find(function(x){ return x.id === id; }); return !!(c && c.freezer); }
 
+      function preencherCustoEntrada(forcar){
+        var pid = $("mov-produto").value;
+        var prod = S.produtos.find(function(x){ return x.id === pid; });
+        if (!prod) return;
+        if (S.movCustoProdutoId !== pid) { S.movCustoProdutoId = pid; S.movCustoEditado = false; }
+        if (forcar || !S.movCustoEditado) {
+          if (document.activeElement !== $("mov-custo") || forcar) {
+            $("mov-custo").value = Number(prod.custo) > 0 ? String(prod.custo) : "";
+          }
+        }
+      }
       function ajustarCamposMov(){
         var tipo = $("mov-tipo").value;
         $("wrap-mov-de").classList.toggle("hidden", tipo === "entrada" || tipo === "ajuste");
         $("wrap-mov-para").classList.toggle("hidden", tipo === "perda" || tipo === "doacao");
+        $("wrap-mov-custo").classList.toggle("hidden", tipo !== "entrada");
+        if (tipo === "entrada") preencherCustoEntrada(false);
         $("mov-obs-label").textContent = tipo === "doacao" ? "Destino / observação (ex.: amostra para pescador)" : "Observação (opcional)";
         $("mov-obs").placeholder = tipo === "doacao" ? "Ex.: amostra para pescador, propaganda" : "Ex.: entrega de sexta-feira";
         $("mov-qtd-label").textContent = tipo === "ajuste" ? "Nova quantidade total no local (pacotes)" : "Quantidade (pacotes)";
@@ -2112,6 +2258,11 @@
         if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
       }
       $("mov-tipo").addEventListener("change", ajustarCamposMov);
+      $("mov-produto").addEventListener("change", function(){
+        S.movCustoEditado = false; S.movCustoProdutoId = "";
+        if ($("mov-tipo").value === "entrada") preencherCustoEntrada(true);
+      });
+      $("mov-custo").addEventListener("input", function(){ S.movCustoEditado = true; });
 
 
       /* ================= Pedidos ================= */
@@ -2509,9 +2660,9 @@
 
 
       /* Tela do mês do fluxo de caixa: só leitura, com os dados reais do
-         mês. Saldo é caixa (recebido menos pago). A margem das vendas é
-         estimada pelo custo atual cadastrado do produto, porque a venda
-         não guarda o custo da época; sem custo cadastrado, não estima. */
+         mês. Saldo é caixa (recebido menos pago). A margem usa o custo
+         guardado na venda quando existe; venda antiga sem custo guardado
+         entra na estimativa pelo custo atual, avisada na tela. */
       function abrirMesFluxo(mk){
         var r = resumoMesFluxo(mk, S.contas, S.vendas, S.produtos);
         var ant = resumoMesFluxo(somarMesesKey(mk, -1), S.contas, S.vendas, S.produtos);
@@ -2531,20 +2682,36 @@
         } else if (r.margemEstimada == null) {
           margemHtml = '<p class="empty">' + r.vendas + (r.vendas === 1 ? " venda" : " vendas") + ' · ' + r.pacotes +
             ' pacotes · ' + fmtBRL(r.totalVendas) + ' vendidos. A margem não é calculada porque ' + r.semCusto +
-            ' pacotes vendidos estão sem custo cadastrado no produto.</p>';
+            ' pacotes vendidos estão sem custo guardado na venda e sem custo médio cadastrado no produto.</p>';
         } else {
           function fmtPct1(x){ return (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + "%"; }
           var detalheMargem = (r.margemProdutos || []).map(function(mp){
+            var fonteMp = mp.pacotesEstimativa && mp.pacotesCustoGuardado
+              ? ' · custo guardado ' + fmtBRL(mp.custoGuardado) + ' + estimativa antiga ' + fmtBRL(mp.custoEstimativa)
+              : (mp.pacotesEstimativa ? ' · custo estimado pelo cadastro atual' : ' · custo guardado na venda');
             return '<div class="item"><div class="grow"><div class="t">' + esc(mp.nome) + '</div>' +
-              '<div class="s">' + mp.qtd + ' pacotes · vendido ' + fmtBRL(mp.valor) + ' · custo atual ' + fmtBRL(mp.custo) + '</div></div>' +
+              '<div class="s">' + mp.qtd + ' pacotes · vendido ' + fmtBRL(mp.valor) + ' · custo ' + fmtBRL(mp.custo) + fonteMp + '</div></div>' +
               '<div class="val">' + fmtBRL(mp.margem) + '<div class="mini">' + fmtPct1(mp.pct) + ' de margem</div></div></div>';
           }).join("");
+          var rotuloMargem = r.pacotesEstimativa ? "Margem bruta (parte estimada)" : "Margem bruta";
+          var detalheKpiMargem = fmtPct1(r.pctMargem) + " do vendido" +
+            (r.pacotesEstimativa && r.pacotesCustoGuardado ? ", custo guardado + estimativa antiga"
+              : (r.pacotesEstimativa ? ", estimada pelo custo atual" : ", pelo custo guardado na venda"));
+          var explicacaoCusto = r.pacotesEstimativa && r.pacotesCustoGuardado
+            ? 'Deste custo, ' + fmtBRL(r.custoGuardadoTotal) + ' é custo real guardado na venda (' + r.pacotesCustoGuardado +
+              ' pacotes) e ' + fmtBRL(r.custoEstimativaTotal) + ' é estimativa de venda antiga sem custo guardado (' +
+              r.pacotesEstimativa + ' pacotes), pelo custo médio atual. '
+            : (r.pacotesEstimativa
+              ? 'Estas vendas são antigas e não guardaram o custo da época, então o custo de ' + fmtBRL(r.custoEstimado) +
+                ' é estimativa pelo custo médio atual cadastrado. Venda nova já guarda o custo sozinha. '
+              : 'O custo de ' + fmtBRL(r.custoEstimado) + ' foi guardado automaticamente em cada venda, no custo médio da época dela. ' +
+                'Mudar o custo cadastrado depois não altera a margem destas vendas. ');
           margemHtml = '<div class="kpi-grid">' +
             kpi("Vendido no mês", fmtBRL(r.totalVendas), r.vendas + (r.vendas === 1 ? " venda" : " vendas") + " · " + r.pacotes + " pacotes") +
-            kpi("Margem bruta estimada", fmtBRL(r.margemEstimada), fmtPct1(r.pctMargem) + " do vendido, pelo custo atual cadastrado") +
+            kpi(rotuloMargem, fmtBRL(r.margemEstimada), detalheKpiMargem) +
             '</div>' + detalheMargem +
-            '<p class="hint">Estimativa: total vendido menos o custo atual cadastrado dos produtos vendidos (' +
-            fmtBRL(r.custoEstimado) + '). A porcentagem é a média ponderada da mistura vendida no mês, por isso muda devagar; o detalhe por produto mostra quem puxa a margem para cima ou para baixo. Não desconta as despesas do mês.</p>';
+            '<p class="hint">Total vendido menos o custo dos produtos vendidos. ' + explicacaoCusto +
+            'A porcentagem é a média ponderada da mistura vendida no mês, por isso muda devagar; o detalhe por produto mostra quem puxa a margem para cima ou para baixo. Não desconta as despesas do mês.</p>';
         }
         var cartaoDados = [
           { rotulo:"Cartão pago no mês", valor:r.cartaoPago, detalhe:r.qtdCartaoPago + (r.qtdCartaoPago === 1 ? " despesa baixada" : " despesas baixadas") },
@@ -2852,9 +3019,23 @@
         if (!pid) { toast("Cadastre um produto primeiro."); return; }
         if (isNaN(qtd) || (tipo !== "ajuste" && qtd <= 0) || (tipo === "ajuste" && qtd < 0)) { toast("Informe uma quantidade válida."); return; }
         var batch = db.batch();
+        var custoEntradaInfo = null;
         if (tipo === "entrada") {
+          var prodEntrada = S.produtos.find(function(x){ return x.id === pid; });
+          var custoAtualEntrada = prodEntrada ? (Number(prodEntrada.custo) || 0) : 0;
+          var textoCusto = $("mov-custo").value.trim();
+          var custoEntrada = textoCusto === "" ? custoAtualEntrada : numSimples(textoCusto);
+          if ((textoCusto !== "" && isNaN(parseFloat(textoCusto.replace(",", ".")))) || custoEntrada < 0) {
+            toast("Informe um custo unitário válido para esta entrada, ou deixe o valor já preenchido."); return;
+          }
+          var qtdAntesEntrada = qtdTotalProduto(pid);
+          var custoMedioNovo = custoMedioAposEntrada(qtdAntesEntrada, custoAtualEntrada, qtd, custoEntrada);
+          custoEntradaInfo = { custoEntrada:custoEntrada, custoMedioNovo:custoMedioNovo, custoAnterior:custoAtualEntrada };
           ajustarEstoque(batch, pid, para, qtd);
-          registrarMov(batch, { tipo:"entrada", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
+          batch.set(db.collection("produtos").doc(pid), { custo:custoMedioNovo }, { merge:true });
+          registrarMov(batch, { tipo:"entrada", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs,
+            custoUnitEntrada:custoEntrada, custoMedioAnterior:custoAtualEntrada,
+            custoMedioResultante:custoMedioNovo, qtdEstoqueAntes:qtdAntesEntrada });
         } else if (tipo === "transferencia" || tipo === "devolucao") {
           if (de === para) { toast("Origem e destino precisam ser diferentes."); return; }
           if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
@@ -2871,7 +3052,15 @@
         }
         batch.commit().then(function(){
           $("mov-qtd").value = ""; $("mov-obs").value = "";
-          toast(tipo === "doacao" ? "Doação/brinde registrado: saiu do estoque, sem mexer no financeiro." : "Movimentação registrada.");
+          if (tipo === "entrada" && custoEntradaInfo) {
+            S.movCustoEditado = false; S.movCustoProdutoId = pid;
+            $("mov-custo").value = custoEntradaInfo.custoMedioNovo > 0 ? String(custoEntradaInfo.custoMedioNovo) : "";
+            toast(custoEntradaInfo.custoMedioNovo !== custoEntradaInfo.custoAnterior
+              ? "Entrada registrada. Custo médio de " + nomeProduto(pid) + " virou " + fmtBRL(custoEntradaInfo.custoMedioNovo) + "."
+              : "Entrada registrada, custo médio mantido em " + fmtBRL(custoEntradaInfo.custoMedioNovo) + ".");
+          } else {
+            toast(tipo === "doacao" ? "Doação/brinde registrado: saiu do estoque, sem mexer no financeiro." : "Movimentação registrada.");
+          }
         }).catch(function(){ toast("Erro ao registrar. Tente de novo."); });
       });
 
@@ -3174,10 +3363,10 @@
             ": tem " + faltaLocal.tem + " pacotes e a entrega pede " + faltaLocal.pede + ". Nada foi gravado e o pedido continua pendente.");
           return;
         }
-        var itensGravados = itens.map(function(i){
+        var itensGravados = itensComCustoGuardado(itens.map(function(i){
           return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
                    subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
-        });
+        }), S.produtos);
         var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
         var total = totalItensPedido(itensGravados);
         var hoje = hojeISO();
@@ -3207,7 +3396,7 @@
               clienteId: p.clienteId, clienteNome: p.clienteNome,
               localId: e.localId, localNome: nomeLocal(e.localId),
               produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
-              qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+              qtd: primeiro.qtd, precoUnit: primeiro.precoUnit, custoUnit: primeiro.custoUnit,
               itens: itensGravados, qtdTotal: qtdTotal, total: total,
               forma: e.forma, data: hoje, contaId: contaRef.id, pedidoId: p.id,
               criadoEm: firebase.firestore.FieldValue.serverTimestamp()
@@ -3292,10 +3481,10 @@
         }
         var cliente = S.clientes.find(function(x){ return x.id === cid; });
         var clienteNome = cliente ? cliente.nome : "";
-        var itensGravados = itens.map(function(i){
+        var itensGravados = itensComCustoGuardado(itens.map(function(i){
           return { produtoId:i.produtoId, produtoNome:i.produtoNome, qtd:i.qtd, precoUnit:i.precoUnit,
                    subtotal:Math.round(i.qtd * i.precoUnit * 100) / 100 };
-        });
+        }), S.produtos);
         var qtdTotal = itensGravados.reduce(function(s,i){ return s + i.qtd; }, 0);
         var total = Math.round(itensGravados.reduce(function(s,i){ return s + i.subtotal; }, 0) * 100) / 100;
         var hoje = hojeISO();
@@ -3309,7 +3498,7 @@
           // Campos antigos mantidos (primeiro item) para compatibilidade com
           // vendas de um item só já lançadas e telas que leem esses campos.
           produtoId: primeiro.produtoId, produtoNome: primeiro.produtoNome,
-          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit,
+          qtd: primeiro.qtd, precoUnit: primeiro.precoUnit, custoUnit: primeiro.custoUnit,
           itens: itensGravados, qtdTotal: qtdTotal,
           total: total,
           forma: forma, data: hoje, contaId: contaRef.id,
@@ -3566,6 +3755,11 @@
           var chaveMes = mg.getAttribute("data-mes-grupo");
           S.mesesAbertos[chaveMes] = mg.getAttribute("aria-expanded") !== "true";
           renderTudo();
+          return;
+        }
+        if (alvo("data-toggle-custo-grafico")) {
+          S.custoGraficoAberto = !S.custoGraficoAberto;
+          renderGraficos();
           return;
         }
         var vc = alvo("data-vendas-cliente");
