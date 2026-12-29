@@ -402,7 +402,7 @@
           <div id="estoque-locais"></div>
           <div class="card">
             <h3>Saída da empresa por dia</h3>
-            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro e venda feita direto da empresa; venda consignada no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
+            <p class="hint">Total por produto que saiu da empresa em cada dia, somando todos os pesqueiros visitados. Conta transferência da empresa para o pesqueiro, venda feita direto da empresa e doação/brinde saindo da empresa; venda ou doação de estoque consignado no pesqueiro não conta de novo, porque já saiu na transferência. Devolução e estorno de venda voltando para a empresa são descontados.</p>
             <div id="saidas-dia"></div>
           </div>
           <div class="card">
@@ -415,6 +415,7 @@
                   <option value="transferencia">Transferência para pesqueiro</option>
                   <option value="devolucao">Devolução do pesqueiro</option>
                   <option value="perda">Perda / descarte</option>
+                  <option value="doacao">Doação / brinde (só estoque)</option>
                   <option value="ajuste">Ajuste de contagem</option>
                 </select>
               </div>
@@ -435,7 +436,7 @@
                 <input class="input" id="mov-qtd" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required />
               </div>
               <div class="field">
-                <label for="mov-obs">Observação (opcional)</label>
+                <label for="mov-obs" id="mov-obs-label">Observação (opcional)</label>
                 <input class="input" id="mov-obs" type="text" placeholder="Ex.: entrega de sexta-feira" />
               </div>
               <button class="btn block" type="submit">Registrar movimentação</button>
@@ -597,6 +598,38 @@
             </form>
           </div>
           <div class="card">
+            <button class="btn soft block" type="button" id="btn-venda-anterior" aria-expanded="false">› Venda anterior, já saiu do estoque</button>
+            <form id="form-venda-anterior" class="hidden" style="margin-top:14px">
+              <p class="hint">Só financeiro: o produto já saiu do estoque antes do aplicativo, então esta venda gera somente a conta a receber do cliente. Não baixa estoque, não cria movimentação e não entra em produtos mais vendidos.</p>
+              <div class="field">
+                <label for="va-cliente">Cliente (pesqueiro)</label>
+                <select class="input" id="va-cliente"></select>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label for="va-valor">Valor a receber (R$)</label>
+                  <input class="input" id="va-valor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required />
+                </div>
+                <div class="field">
+                  <label for="va-forma">Pagamento</label>
+                  <select class="input" id="va-forma">
+                    <option value="prazo">A prazo (conta a receber)</option>
+                    <option value="vista">À vista (já recebido)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="va-desc">Descrição</label>
+                <input class="input" id="va-desc" type="text" placeholder="Ex.: venda feita antes do aplicativo" />
+              </div>
+              <div class="field" id="wrap-va-venc">
+                <label for="va-venc">Vencimento do recebimento</label>
+                <input class="input" id="va-venc" type="date" />
+              </div>
+              <button class="btn block" type="submit" id="btn-va-salvar">Lançar venda anterior (só financeiro)</button>
+            </form>
+          </div>
+          <div class="card">
             <h3>Últimas vendas</h3>
             <div id="vendas-lista"></div>
           </div>
@@ -681,9 +714,16 @@
                 </div>
                 <div class="field">
                   <label for="c-cat">Categoria</label>
-                  <input class="input" id="c-cat" type="text" placeholder="Ex.: Insumos, Combustível" />
+                  <input class="input" id="c-cat" type="text" list="c-cat-lista" placeholder="Ex.: Insumos, Combustível" />
+                <datalist id="c-cat-lista"><option value="Doação"></option><option value="Patrocínio"></option><option value="Venda anterior"></option><option value="Vendas"></option><option value="Insumos"></option><option value="Combustível"></option></datalist>
                 </div>
               </div>
+              <div class="actions-row" style="margin:0 0 10px">
+                <button class="btn small soft" type="button" data-cat-rapida="Doação">Doação</button>
+                <button class="btn small soft" type="button" data-cat-rapida="Patrocínio">Patrocínio</button>
+                <button class="btn small soft" type="button" data-cat-rapida="Venda anterior">Venda anterior</button>
+              </div>
+              <p class="hint">Doação e patrocínio em dinheiro mexem só no financeiro, sem tocar no estoque. Para doar pacotes, use Estoque, movimentação “Doação / brinde”.</p>
               <div class="row2">
                 <label class="checkline"><input type="checkbox" id="c-cartao" /> Cartão</label>
                 <label class="checkline"><input type="checkbox" id="c-avista" /> À vista</label>
@@ -1337,6 +1377,35 @@
         }
         return dados;
       }
+      /* Categorias rápidas da Nova conta: doação e patrocínio em dinheiro
+         são despesa só do financeiro; venda anterior é receita só do
+         financeiro. Nenhuma delas toca no estoque. */
+      function categoriaRapida(nome){
+        if (nome === "Doação" || nome === "Patrocínio") return { categoria:nome, tipo:"pagar" };
+        if (nome === "Venda anterior") return { categoria:nome, tipo:"receber" };
+        return { categoria:nome || "", tipo:"" };
+      }
+      /* Venda anterior ao sistema: o produto já saiu do estoque antes do
+         aplicativo, então nasce só a conta a receber ligada ao cliente.
+         Sem venda na coleção de vendas, sem movimentação e sem baixa:
+         não entra em produtos mais vendidos, margem nem saída por dia.
+         Entra no a receber do cliente e no fluxo de caixa ao receber. */
+      function montarContaVendaAnterior(base, hoje){
+        var vista = base.forma === "vista";
+        return {
+          tipo: "receber",
+          descricao: base.descricao || ("Venda anterior · " + (base.clienteNome || "cliente")),
+          categoria: "Venda anterior",
+          valor: base.valor,
+          vencimento: vista ? hoje : (base.vencimento || hoje),
+          status: vista ? "pago" : "pendente",
+          dataPagamento: vista ? hoje : "",
+          clienteId: base.clienteId || "",
+          clienteNome: base.clienteNome || "",
+          origem: "venda-anterior",
+          formaPagamento: vista ? "a-vista" : ""
+        };
+      }
       /* Só despesas (a pagar) em aberto marcadas como cartão. Conta antiga,
          sem marcação, nunca entra aqui. */
       function contasCartaoAbertas(contas){
@@ -1431,8 +1500,10 @@
          - devolução pesqueiro -> empresa
          - estorno de venda voltando para a empresa
          Venda consignada no pesqueiro (deId != empresa) não entra, para não
-         contar duas vezes o que já saiu na transferência. Perda, ajuste e
-         entrada também não são saída para pesqueiro e ficam de fora. */
+         contar duas vezes o que já saiu na transferência. Doação/brinde
+         saindo da empresa conta identificada como doação; doação de
+         estoque consignado não conta de novo. Perda, ajuste e entrada
+         também não são saída para pesqueiro e ficam de fora. */
       function saidasEmpresaPorDia(movs){
         var dias = {};
         (movs || []).forEach(function(m){
@@ -1441,6 +1512,8 @@
           var sinal = 0, destino = "", rotulo = "";
           if (m.tipo === "transferencia" && m.deId === "empresa" && m.paraId && m.paraId !== "empresa") {
             sinal = 1; destino = m.paraNome || "Pesqueiro"; rotulo = "transferência";
+          } else if (m.tipo === "doacao" && m.deId === "empresa") {
+            sinal = 1; destino = m.obs || "Doação / brinde"; rotulo = "doação/brinde";
           } else if (m.tipo === "venda" && m.deId === "empresa") {
             sinal = 1; rotulo = "venda direta da empresa";
             destino = /^Venda para /.test(m.obs || "") ? String(m.obs).slice(11) : "Venda direta";
@@ -1559,15 +1632,28 @@
         var custoPorProduto = {};
         produtos.forEach(function(p){ custoPorProduto[p.id] = Number(p.custo) || 0; });
         var pacotes = 0, custoEstimado = 0, semCusto = 0;
+        var margemMapa = {};
         vendasMes.forEach(function(v){
           itensDaVenda(v).forEach(function(i){
             var qtd = Number(i.qtd) || 0;
+            if (qtd <= 0) return;
             pacotes += qtd;
+            var valorItem = i.subtotal != null ? Number(i.subtotal) || 0 : qtd * (Number(i.precoUnit) || 0);
+            var chave = i.produtoId || i.produtoNome || "sem-produto";
+            if (!margemMapa[chave]) margemMapa[chave] = { produtoId:i.produtoId || "", nome:i.produtoNome || "Produto removido", qtd:0, valor:0, custo:0, semCusto:0 };
+            var mp = margemMapa[chave];
+            mp.qtd += qtd; mp.valor += valorItem;
             var custo = i.produtoId != null ? custoPorProduto[i.produtoId] : undefined;
-            if (custo > 0) custoEstimado += qtd * custo;
-            else if (qtd > 0) semCusto += qtd;
+            if (custo > 0) { custoEstimado += qtd * custo; mp.custo += qtd * custo; }
+            else { semCusto += qtd; mp.semCusto += qtd; }
           });
         });
+        var margemProdutos = Object.keys(margemMapa).map(function(k){
+          var mp = margemMapa[k];
+          mp.margem = mp.semCusto ? null : mp.valor - mp.custo;
+          mp.pct = (mp.margem == null || !(mp.valor > 0)) ? null : mp.margem / mp.valor * 100;
+          return mp;
+        }).sort(function(a,b){ return b.valor - a.valor; });
         var totalVendas = vendasMes.reduce(function(s,v){ return s + (Number(v.total) || 0); }, 0);
         return {
           mk: mk,
@@ -1582,7 +1668,9 @@
           receitasCategoria: agruparPorCategoria(recPagas),
           vendas: vendasMes.length, totalVendas: totalVendas, pacotes: pacotes,
           custoEstimado: custoEstimado, semCusto: semCusto,
-          margemEstimada: semCusto ? null : totalVendas - custoEstimado
+          margemEstimada: semCusto ? null : totalVendas - custoEstimado,
+          pctMargem: (semCusto || !(totalVendas > 0)) ? null : (totalVendas - custoEstimado) / totalVendas * 100,
+          margemProdutos: margemProdutos
         };
       }
       /* FLUXO-MES-FIM */
@@ -1984,10 +2072,10 @@
 
         if (S.movs.length) {
           $("mov-lista").innerHTML = listaPorMes("movs", S.movs, function(m){ return m.data; }, function(m){
-            var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
+            var rotulos = { entrada:"Entrada", transferencia:"Transferência", devolucao:"Devolução", perda:"Perda", doacao:"Doação / brinde", ajuste:"Ajuste", venda:"Venda", cancelamento:"Estorno de venda" };
             var rota = "";
             if (m.tipo === "entrada") rota = "→ " + esc(m.paraNome || "");
-            else if (m.tipo === "perda") rota = "em " + esc(m.deNome || "");
+            else if (m.tipo === "perda" || m.tipo === "doacao") rota = "saiu de " + esc(m.deNome || "");
             else if (m.tipo === "ajuste") rota = "em " + esc(m.paraNome || "") + " · novo total";
             else rota = esc(m.deNome || "") + " → " + esc(m.paraNome || "");
             return '<div class="item"><div class="grow"><div class="t">' + (rotulos[m.tipo] || m.tipo) + ' · ' + esc(m.produtoNome) + '</div>' +
@@ -2016,7 +2104,9 @@
       function ajustarCamposMov(){
         var tipo = $("mov-tipo").value;
         $("wrap-mov-de").classList.toggle("hidden", tipo === "entrada" || tipo === "ajuste");
-        $("wrap-mov-para").classList.toggle("hidden", tipo === "perda");
+        $("wrap-mov-para").classList.toggle("hidden", tipo === "perda" || tipo === "doacao");
+        $("mov-obs-label").textContent = tipo === "doacao" ? "Destino / observação (ex.: amostra para pescador)" : "Observação (opcional)";
+        $("mov-obs").placeholder = tipo === "doacao" ? "Ex.: amostra para pescador, propaganda" : "Ex.: entrega de sexta-feira";
         $("mov-qtd-label").textContent = tipo === "ajuste" ? "Nova quantidade total no local (pacotes)" : "Quantidade (pacotes)";
         if (tipo === "devolucao") { $("mov-para").value = "empresa"; }
         if (tipo === "ajuste") { $("mov-para").value = $("mov-para").value || "empresa"; }
@@ -2236,6 +2326,8 @@
       /* ================= Vendas ================= */
       function renderVendas(){
         preencherSelect($("v-cliente"), opcoesClientes());
+        preencherSelect($("va-cliente"), opcoesClientes());
+        if (!$("va-venc").value) $("va-venc").value = somarDias(hojeISO(), 7);
         preencherSelect($("v-produto"), opcoesProdutos());
         atualizarLocalVenda();
         atualizarPrecoVenda(false);
@@ -2372,6 +2464,7 @@
             : (c.vencimento < hoje ? '<span class="badge bad">vencida</span>' : '<span class="badge warn">em aberto</span>');
           var forma = c.formaPagamento === "cartao" ? ' <span class="badge soft">cartão</span>'
             : c.formaPagamento === "a-vista" ? ' <span class="badge gray">à vista</span>' : "";
+          if (c.origem === "venda-anterior") forma += ' <span class="badge soft">só financeiro</span>';
           var h = '<div class="item"><div class="grow"><div class="t">' + esc(c.descricao) + '</div>' +
             '<div class="s">' + (c.categoria ? esc(c.categoria) + " · " : "") + 'vence ' + fmtData(c.vencimento) + ' ' + status + forma + '</div></div>' +
             '<div class="val">' + fmtBRL(c.valor) + '</div></div>';
@@ -2440,12 +2533,18 @@
             ' pacotes · ' + fmtBRL(r.totalVendas) + ' vendidos. A margem não é calculada porque ' + r.semCusto +
             ' pacotes vendidos estão sem custo cadastrado no produto.</p>';
         } else {
-          var pctMargem = r.totalVendas > 0 ? Math.round(r.margemEstimada / r.totalVendas * 100) : 0;
+          function fmtPct1(x){ return (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + "%"; }
+          var detalheMargem = (r.margemProdutos || []).map(function(mp){
+            return '<div class="item"><div class="grow"><div class="t">' + esc(mp.nome) + '</div>' +
+              '<div class="s">' + mp.qtd + ' pacotes · vendido ' + fmtBRL(mp.valor) + ' · custo atual ' + fmtBRL(mp.custo) + '</div></div>' +
+              '<div class="val">' + fmtBRL(mp.margem) + '<div class="mini">' + fmtPct1(mp.pct) + ' de margem</div></div></div>';
+          }).join("");
           margemHtml = '<div class="kpi-grid">' +
             kpi("Vendido no mês", fmtBRL(r.totalVendas), r.vendas + (r.vendas === 1 ? " venda" : " vendas") + " · " + r.pacotes + " pacotes") +
-            kpi("Margem bruta estimada", fmtBRL(r.margemEstimada), pctMargem + "% do vendido, pelo custo atual cadastrado") +
-            '</div><p class="hint">Estimativa: total vendido menos o custo atual cadastrado dos produtos vendidos (' +
-            fmtBRL(r.custoEstimado) + '). Não desconta as despesas do mês.</p>';
+            kpi("Margem bruta estimada", fmtBRL(r.margemEstimada), fmtPct1(r.pctMargem) + " do vendido, pelo custo atual cadastrado") +
+            '</div>' + detalheMargem +
+            '<p class="hint">Estimativa: total vendido menos o custo atual cadastrado dos produtos vendidos (' +
+            fmtBRL(r.custoEstimado) + '). A porcentagem é a média ponderada da mistura vendida no mês, por isso muda devagar; o detalhe por produto mostra quem puxa a margem para cima ou para baixo. Não desconta as despesas do mês.</p>';
         }
         var cartaoDados = [
           { rotulo:"Cartão pago no mês", valor:r.cartaoPago, detalhe:r.qtdCartaoPago + (r.qtdCartaoPago === 1 ? " despesa baixada" : " despesas baixadas") },
@@ -2762,17 +2861,17 @@
           ajustarEstoque(batch, pid, de, -qtd);
           ajustarEstoque(batch, pid, para, qtd);
           registrarMov(batch, { tipo:tipo, produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
-        } else if (tipo === "perda") {
+        } else if (tipo === "perda" || tipo === "doacao") {
           if (qtdEm(pid, de) < qtd) { toast("Estoque insuficiente em " + nomeLocal(de) + ": tem " + qtdEm(pid, de) + " pacotes."); return; }
           ajustarEstoque(batch, pid, de, -qtd);
-          registrarMov(batch, { tipo:"perda", produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), qtd:qtd, obs:obs });
+          registrarMov(batch, { tipo:tipo, produtoId:pid, produtoNome:nomeProduto(pid), deId:de, deNome:nomeLocal(de), qtd:qtd, obs:obs });
         } else if (tipo === "ajuste") {
           ajustarEstoque(batch, pid, para, 0, qtd);
           registrarMov(batch, { tipo:"ajuste", produtoId:pid, produtoNome:nomeProduto(pid), paraId:para, paraNome:nomeLocal(para), qtd:qtd, obs:obs });
         }
         batch.commit().then(function(){
           $("mov-qtd").value = ""; $("mov-obs").value = "";
-          toast("Movimentação registrada.");
+          toast(tipo === "doacao" ? "Doação/brinde registrado: saiu do estoque, sem mexer no financeiro." : "Movimentação registrada.");
         }).catch(function(){ toast("Erro ao registrar. Tente de novo."); });
       });
 
@@ -3327,6 +3426,41 @@
         });
       }
 
+      /* Venda anterior ao sistema: só a conta a receber, sem estoque. */
+      $("btn-venda-anterior").addEventListener("click", function(){
+        var form = $("form-venda-anterior");
+        var abrir = form.classList.contains("hidden");
+        form.classList.toggle("hidden", !abrir);
+        $("btn-venda-anterior").textContent = (abrir ? "⌄" : "›") + " Venda anterior, já saiu do estoque";
+        $("btn-venda-anterior").setAttribute("aria-expanded", abrir ? "true" : "false");
+      });
+      $("va-forma").addEventListener("change", function(){
+        $("wrap-va-venc").classList.toggle("hidden", $("va-forma").value === "vista");
+      });
+      $("form-venda-anterior").addEventListener("submit", function(ev){
+        ev.preventDefault();
+        if (S.salvandoVendaAnterior) return;
+        var cid = $("va-cliente").value;
+        if (!cid) { toast("Cadastre um cliente primeiro, na aba Clientes."); return; }
+        var valor = numSimples($("va-valor").value);
+        if (!(valor > 0)) { toast("Informe o valor a receber, maior que zero."); return; }
+        var cliente = S.clientes.find(function(x){ return x.id === cid; });
+        var dados = montarContaVendaAnterior({
+          clienteId: cid, clienteNome: cliente ? cliente.nome : "",
+          valor: valor, descricao: $("va-desc").value.trim(),
+          forma: $("va-forma").value, vencimento: $("va-venc").value
+        }, hojeISO());
+        S.salvandoVendaAnterior = true;
+        var btn = $("btn-va-salvar"); btn.disabled = true;
+        db.collection("contas").add(dados).then(function(){
+          $("va-valor").value = ""; $("va-desc").value = "";
+          toast("Venda anterior lançada só no financeiro: " + fmtBRL(valor) +
+            (dados.status === "pago" ? " já recebido." : " a receber de " + (dados.clienteNome || "cliente") + ".") +
+            " Estoque não foi mexido.");
+        }).catch(function(){ toast("Erro ao lançar a venda anterior. Nada foi gravado."); })
+        .then(function(){ S.salvandoVendaAnterior = false; btn.disabled = false; });
+      });
+
       /* ================= Ações: contas ================= */
       function atualizarFormaConta(){
         var cartao = $("c-cartao").checked, avista = $("c-avista").checked;
@@ -3517,6 +3651,14 @@
           if (v) cancelarVenda(v);
           return;
         }
+        var cr = alvo("data-cat-rapida");
+        if (cr) {
+          var cat = categoriaRapida(cr.getAttribute("data-cat-rapida"));
+          $("c-cat").value = cat.categoria;
+          if (cat.tipo) $("c-tipo").value = cat.tipo;
+          toast(cat.categoria + ": só financeiro, sem mexer no estoque. Confira valor e descrição e lance a conta.");
+          return;
+        }
         var pc = alvo("data-pagar-conta");
         if (pc) {
           db.collection("contas").doc(pc.getAttribute("data-pagar-conta")).set({ status:"pago", dataPagamento:hojeISO() }, { merge:true })
@@ -3532,7 +3674,10 @@
         var xc = alvo("data-excluir-conta");
         if (xc) {
           var conta = S.contas.find(function(x){ return x.id === xc.getAttribute("data-excluir-conta"); });
-          confirmar("Excluir esta conta?", (conta ? conta.descricao + " · " + fmtBRL(conta.valor) : "") + " Esta exclusão não desfaz vendas já registradas.", "Excluir conta", function(){
+          confirmar("Excluir esta conta?", (conta ? conta.descricao + " · " + fmtBRL(conta.valor) : "") +
+            (conta && conta.origem === "venda-anterior"
+              ? " É uma venda anterior só do financeiro: excluir não mexe no estoque."
+              : " Esta exclusão não desfaz vendas já registradas."), "Excluir conta", function(){
             db.collection("contas").doc(xc.getAttribute("data-excluir-conta")).delete()
               .then(function(){ toast("Conta excluída."); }).catch(function(){ toast("Erro. Tente de novo."); });
           });
